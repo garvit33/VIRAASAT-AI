@@ -2,8 +2,49 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+enum ImageProcessingStatus {
+  local,
+  processing,
+  completed,
+  error,
+}
+
+enum ProductImageSource {
+  original,
+  enhanced,
+}
+
+class ProductImage {
+  final File original;
+  final String? processedUrl;
+  final ImageProcessingStatus status;
+  final ProductImageSource selectedSource;
+
+  const ProductImage({
+    required this.original,
+    this.processedUrl,
+    this.status = ImageProcessingStatus.local,
+    this.selectedSource = ProductImageSource.original,
+  });
+
+  ProductImage copyWith({
+    File? original,
+    String? processedUrl,
+    ImageProcessingStatus? status,
+    ProductImageSource? selectedSource,
+  }) {
+    return ProductImage(
+      original: original ?? this.original,
+      processedUrl: processedUrl ?? this.processedUrl,
+      status: status ?? this.status,
+      selectedSource:
+          selectedSource ?? this.selectedSource,
+    );
+  }
+}
+
 class AddProductState {
-  final List<File> images;
+  final List<ProductImage> images;
 
   final bool isListening;
   final bool isGeneratingDescription;
@@ -14,7 +55,6 @@ class AddProductState {
 
   final String selectedLanguage;
   final String artisanStory;
-
   final String category;
   final String craftTechnique;
 
@@ -41,7 +81,7 @@ class AddProductState {
   });
 
   AddProductState copyWith({
-    List<File>? images,
+    List<ProductImage>? images,
     bool? isListening,
     bool? isGeneratingDescription,
     bool? isSuggestingPrice,
@@ -60,7 +100,8 @@ class AddProductState {
   }) {
     return AddProductState(
       images: images ?? this.images,
-      isListening: isListening ?? this.isListening,
+      isListening:
+          isListening ?? this.isListening,
       isGeneratingDescription:
           isGeneratingDescription ??
               this.isGeneratingDescription,
@@ -88,11 +129,13 @@ class AddProductState {
       suggestedPrice:
           clearSuggestedPrice
               ? null
-              : suggestedPrice ?? this.suggestedPrice,
+              : suggestedPrice ??
+                  this.suggestedPrice,
       errorMessage:
           clearError
               ? null
-              : errorMessage ?? this.errorMessage,
+              : errorMessage ??
+                  this.errorMessage,
     );
   }
 }
@@ -112,22 +155,25 @@ class AddProductNotifier
     return const AddProductState();
   }
 
+  // --------------------------------------------------
   // IMAGE
+  // --------------------------------------------------
 
   void addImage(File image) {
     state = state.copyWith(
       images: [
         ...state.images,
-        image,
+        ProductImage(original: image),
       ],
     );
   }
 
   void removeImage(int index) {
     final images =
-        List<File>.from(state.images);
+        List<ProductImage>.from(state.images);
 
-    if (index < 0 || index >= images.length) {
+    if (index < 0 ||
+        index >= images.length) {
       return;
     }
 
@@ -138,7 +184,91 @@ class AddProductNotifier
     );
   }
 
+  void setImageProcessing(
+    int index,
+    ImageProcessingStatus status,
+  ) {
+    final images =
+        List<ProductImage>.from(state.images);
+
+    if (index < 0 ||
+        index >= images.length) {
+      return;
+    }
+
+    images[index] =
+        images[index].copyWith(
+      status: status,
+    );
+
+    state = state.copyWith(
+      images: images,
+    );
+  }
+
+  void setProcessedImage(
+    int index,
+    String processedUrl,
+  ) {
+    final images =
+        List<ProductImage>.from(state.images);
+
+    if (index < 0 ||
+        index >= images.length) {
+      return;
+    }
+
+    images[index] =
+        images[index].copyWith(
+      processedUrl: processedUrl,
+      status:
+          ImageProcessingStatus.completed,
+    );
+
+    state = state.copyWith(
+      images: images,
+    );
+  }
+
+  void useOriginalImage(int index) {
+    _setImageSource(
+      index,
+      ProductImageSource.original,
+    );
+  }
+
+  void useEnhancedImage(int index) {
+    _setImageSource(
+      index,
+      ProductImageSource.enhanced,
+    );
+  }
+
+  void _setImageSource(
+    int index,
+    ProductImageSource source,
+  ) {
+    final images =
+        List<ProductImage>.from(state.images);
+
+    if (index < 0 ||
+        index >= images.length) {
+      return;
+    }
+
+    images[index] =
+        images[index].copyWith(
+      selectedSource: source,
+    );
+
+    state = state.copyWith(
+      images: images,
+    );
+  }
+
+  // --------------------------------------------------
   // LANGUAGE
+  // --------------------------------------------------
 
   void setLanguage(String language) {
     state = state.copyWith(
@@ -146,7 +276,9 @@ class AddProductNotifier
     );
   }
 
+  // --------------------------------------------------
   // ARTISAN STORY
+  // --------------------------------------------------
 
   void setArtisanStory(String value) {
     state = state.copyWith(
@@ -154,7 +286,9 @@ class AddProductNotifier
     );
   }
 
+  // --------------------------------------------------
   // CATEGORY
+  // --------------------------------------------------
 
   void setCategory(String value) {
     state = state.copyWith(
@@ -162,7 +296,9 @@ class AddProductNotifier
     );
   }
 
+  // --------------------------------------------------
   // CRAFT TECHNIQUE
+  // --------------------------------------------------
 
   void setCraftTechnique(String value) {
     state = state.copyWith(
@@ -170,7 +306,9 @@ class AddProductNotifier
     );
   }
 
+  // --------------------------------------------------
   // GI TAG
+  // --------------------------------------------------
 
   void setGiTagVerified(bool value) {
     state = state.copyWith(
@@ -178,7 +316,9 @@ class AddProductNotifier
     );
   }
 
+  // --------------------------------------------------
   // VOICE
+  // --------------------------------------------------
 
   void setListening(bool value) {
     state = state.copyWith(
@@ -186,31 +326,45 @@ class AddProductNotifier
     );
   }
 
+  // --------------------------------------------------
   // AI DESCRIPTION
+  // --------------------------------------------------
 
-  void setGeneratingDescription(bool value) {
+  void setGeneratingDescription(
+    bool value,
+  ) {
     state = state.copyWith(
       isGeneratingDescription: value,
     );
   }
 
+  // --------------------------------------------------
   // AI CATEGORY
+  // --------------------------------------------------
 
-  void setDetectingCategory(bool value) {
+  void setDetectingCategory(
+    bool value,
+  ) {
     state = state.copyWith(
       isDetectingCategory: value,
     );
   }
 
+  // --------------------------------------------------
   // AI TECHNIQUE
+  // --------------------------------------------------
 
-  void setExtractingTechnique(bool value) {
+  void setExtractingTechnique(
+    bool value,
+  ) {
     state = state.copyWith(
       isExtractingTechnique: value,
     );
   }
 
+  // --------------------------------------------------
   // AI PRICE
+  // --------------------------------------------------
 
   void setSuggestingPrice(bool value) {
     state = state.copyWith(
@@ -221,11 +375,14 @@ class AddProductNotifier
   void setSuggestedPrice(String? price) {
     state = state.copyWith(
       suggestedPrice: price,
-      clearSuggestedPrice: price == null,
+      clearSuggestedPrice:
+          price == null,
     );
   }
 
+  // --------------------------------------------------
   // PUBLISH
+  // --------------------------------------------------
 
   void setPublishing(bool value) {
     state = state.copyWith(
@@ -233,7 +390,9 @@ class AddProductNotifier
     );
   }
 
+  // --------------------------------------------------
   // ERROR
+  // --------------------------------------------------
 
   void setError(String? message) {
     state = state.copyWith(

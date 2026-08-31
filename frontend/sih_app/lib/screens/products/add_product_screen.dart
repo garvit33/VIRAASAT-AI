@@ -47,19 +47,69 @@ class _AddProductScreenState
   // --------------------------------------------------
 
   Future<void> pickImage() async {
-    final picker = ImagePicker();
+  final picker = ImagePicker();
 
-    final image = await picker.pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 80,
-    );
+  final image = await picker.pickImage(
+    source: ImageSource.gallery,
+    imageQuality: 80,
+  );
 
-    if (image == null) return;
+  if (image == null) return;
 
-    ref.read(addProductProvider.notifier).addImage(
-          File(image.path),
-        );
-  }
+  ref.read(addProductProvider.notifier).addImage(
+        File(image.path),
+      );
+}
+
+//image proccesing
+
+  Future<void> processImage(int index) async {
+  final notifier =
+      ref.read(addProductProvider.notifier);
+
+  notifier.setImageProcessing(
+    index,
+    ImageProcessingStatus.processing,
+  );
+
+  // TEMPORARY ONLY.
+  // Replace this section with the backend
+  // image-processing API later.
+
+  await Future.delayed(
+    const Duration(seconds: 2),
+  );
+
+  notifier.setImageProcessing(
+    index,
+    ImageProcessingStatus.completed,
+  );
+}
+//enhance img 
+
+ Future<void> enhanceImage(int index) async {
+  final notifier =
+      ref.read(addProductProvider.notifier);
+
+  notifier.setImageProcessing(
+    index,
+    ImageProcessingStatus.processing,
+  );
+
+  // TEMPORARY DEMO.
+  // Backend image-processing API will replace this.
+
+  await Future.delayed(
+    const Duration(seconds: 2),
+  );
+
+  // For now we don't have a real processed URL.
+  // Backend will eventually provide one.
+  notifier.setImageProcessing(
+    index,
+    ImageProcessingStatus.completed,
+  );
+}
 
   // --------------------------------------------------
   // VOICE
@@ -217,6 +267,22 @@ class _AddProductScreenState
                 ref
                     .read(addProductProvider.notifier)
                     .removeImage(index);
+              },
+
+              onEnhanceImage: (index) {
+                enhanceImage(index);
+              },
+
+              onUseOriginal: (index) {
+                ref
+                    .read(addProductProvider.notifier)
+                    .useOriginalImage(index);
+              },
+
+              onUseEnhanced: (index) {
+                ref
+                    .read(addProductProvider.notifier)
+                    .useEnhancedImage(index);
               },
             ),
 
