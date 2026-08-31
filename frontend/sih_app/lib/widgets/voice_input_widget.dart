@@ -1,28 +1,33 @@
 import 'package:flutter/material.dart';
+
 import '../core/theme/app_colors.dart';
 
 class VoiceInputWidget extends StatelessWidget {
   final bool isListening;
   final String language;
   final List<String> languages;
+  final String inputText;
+
   final VoidCallback onMicPressed;
   final ValueChanged<String> onLanguageChanged;
+  final ValueChanged<String> onTextChanged;
 
   const VoiceInputWidget({
     super.key,
     required this.isListening,
     required this.language,
     required this.languages,
+    required this.inputText,
     required this.onMicPressed,
     required this.onLanguageChanged,
+    required this.onTextChanged,
   });
 
   @override
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(20),
-
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: AppColors.primaryLight,
         borderRadius: BorderRadius.circular(20),
@@ -30,11 +35,13 @@ class VoiceInputWidget extends StatelessWidget {
           color: AppColors.border,
         ),
       ),
-
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // LANGUAGE
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            mainAxisAlignment:
+                MainAxisAlignment.spaceBetween,
             children: [
               const Row(
                 children: [
@@ -56,14 +63,12 @@ class VoiceInputWidget extends StatelessWidget {
               DropdownButton<String>(
                 value: language,
                 underline: const SizedBox(),
-
                 items: languages.map((item) {
-                  return DropdownMenuItem(
+                  return DropdownMenuItem<String>(
                     value: item,
                     child: Text(item),
                   );
                 }).toList(),
-
                 onChanged: (value) {
                   if (value != null) {
                     onLanguageChanged(value);
@@ -73,56 +78,59 @@ class VoiceInputWidget extends StatelessWidget {
             ],
           ),
 
-          const SizedBox(height: 15),
+          const SizedBox(height: 12),
 
-          GestureDetector(
-            onTap: onMicPressed,
+          // ARTISAN STORY INPUT
+          TextField(
+            maxLines: 5,
+            onChanged: onTextChanged,
+            decoration: InputDecoration(
+              hintText: 'Tell us about your craft...',
 
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 250),
+              filled: true,
+              fillColor: Colors.white,
 
-              height: 72,
-              width: 72,
+              contentPadding:
+                  const EdgeInsets.all(16),
 
-              decoration: BoxDecoration(
-                color: isListening
-                    ? AppColors.error
-                    : AppColors.primary,
-
-                shape: BoxShape.circle,
+              suffixIcon: Padding(
+                padding: const EdgeInsets.all(8),
+                child: GestureDetector(
+                  onTap: onMicPressed,
+                  child: CircleAvatar(
+                    backgroundColor:
+                        isListening
+                            ? AppColors.error
+                            : AppColors.primary,
+                    child: Icon(
+                      isListening
+                          ? Icons.graphic_eq
+                          : Icons.mic_none,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
               ),
 
-              child: Icon(
-                isListening
-                    ? Icons.graphic_eq
-                    : Icons.mic_none,
-
-                color: Colors.white,
-                size: 32,
+              border: OutlineInputBorder(
+                borderRadius:
+                    BorderRadius.circular(15),
+                borderSide: BorderSide.none,
               ),
+            ),
+
+            controller: TextEditingController(
+              text: inputText,
             ),
           ),
 
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
 
           Text(
             isListening
-                ? 'Listening...'
-                : 'Tap to speak',
-
+                ? 'Listening... Speak naturally'
+                : 'Type or speak in your regional language',
             style: const TextStyle(
-              fontWeight: FontWeight.bold,
-              fontSize: 16,
-            ),
-          ),
-
-          const SizedBox(height: 5),
-
-          const Text(
-            'Speak naturally in your regional language',
-            textAlign: TextAlign.center,
-
-            style: TextStyle(
               color: AppColors.textSecondary,
               fontSize: 13,
             ),

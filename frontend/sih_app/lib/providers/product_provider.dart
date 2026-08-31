@@ -5,7 +5,9 @@ import '../repositories/product_repository.dart';
 
 final productRepositoryProvider =
     Provider<ProductRepository>((ref) {
-  return LocalProductRepository();
+  throw UnimplementedError(
+    'ProductRepository has not been configured.',
+  );
 });
 
 final productsProvider =
@@ -15,7 +17,6 @@ final productsProvider =
 
 class ProductsNotifier
     extends AsyncNotifier<List<Product>> {
-
   @override
   Future<List<Product>> build() async {
     final repository =
@@ -27,8 +28,6 @@ class ProductsNotifier
   Future<void> addProduct(Product product) async {
     final repository =
         ref.read(productRepositoryProvider);
-
-    state = const AsyncLoading();
 
     try {
       final createdProduct =
@@ -49,19 +48,30 @@ class ProductsNotifier
     }
   }
 
-  Future<void> deleteProduct(String productId) async {
+  Future<void> deleteProduct(
+    String productId,
+  ) async {
     final repository =
         ref.read(productRepositoryProvider);
 
-    await repository.deleteProduct(productId);
+    try {
+      await repository.deleteProduct(productId);
 
-    final currentProducts =
-        state.value ?? [];
+      final currentProducts =
+          state.value ?? [];
 
-    state = AsyncData(
-      currentProducts
-          .where((product) => product.id != productId)
-          .toList(),
-    );
+      state = AsyncData(
+        currentProducts
+            .where(
+              (product) => product.id != productId,
+            )
+            .toList(),
+      );
+    } catch (error, stackTrace) {
+      state = AsyncError(
+        error,
+        stackTrace,
+      );
+    }
   }
 }

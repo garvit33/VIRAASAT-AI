@@ -1,96 +1,109 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+
 import '../core/theme/app_colors.dart';
 
 class ImageUploadWidget extends StatelessWidget {
-  final File? image;
-  final VoidCallback onTap;
-  final VoidCallback onRemove;
+  final List<File> images;
+  final VoidCallback onAddImage;
+  final ValueChanged<int> onRemoveImage;
 
   const ImageUploadWidget({
     super.key,
-    required this.image,
-    required this.onTap,
-    required this.onRemove,
+    required this.images,
+    required this.onAddImage,
+    required this.onRemoveImage,
   });
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: image == null ? onTap : null,
+    return SizedBox(
+      height: 125,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          ...List.generate(
+            images.length,
+            (index) {
+              return Padding(
+                padding:
+                    const EdgeInsets.only(right: 12),
+                child: Stack(
+                  children: [
+                    ClipRRect(
+                      borderRadius:
+                          BorderRadius.circular(18),
+                      child: Image.file(
+                        images[index],
+                        width: 125,
+                        height: 125,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
 
-      child: Container(
-        height: 190,
-        width: double.infinity,
-
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: AppColors.border,
+                    Positioned(
+                      top: 6,
+                      right: 6,
+                      child: GestureDetector(
+                        onTap: () =>
+                            onRemoveImage(index),
+                        child: Container(
+                          padding:
+                              const EdgeInsets.all(5),
+                          decoration:
+                              const BoxDecoration(
+                            color: Colors.black54,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.close,
+                            color: Colors.white,
+                            size: 16,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
           ),
-        ),
 
-        child: image == null
-            ? Column(
-                mainAxisAlignment: MainAxisAlignment.center,
+          GestureDetector(
+            onTap: onAddImage,
+            child: Container(
+              width: 125,
+              height: 125,
+              decoration: BoxDecoration(
+                color: AppColors.primaryLight,
+                borderRadius:
+                    BorderRadius.circular(18),
+                border: Border.all(
+                  color: AppColors.border,
+                ),
+              ),
+              child: const Column(
+                mainAxisAlignment:
+                    MainAxisAlignment.center,
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.add_photo_alternate_outlined,
-                    size: 45,
+                    size: 32,
                     color: AppColors.primary,
                   ),
-
-                  const SizedBox(height: 10),
-
-                  const Text(
-                    'Upload product image',
+                  SizedBox(height: 8),
+                  Text(
+                    'Add Image',
                     style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                    ),
-                  ),
-
-                  const SizedBox(height: 5),
-
-                  const Text(
-                    'Tap to choose an image',
-                    style: TextStyle(
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ],
-              )
-
-            : Stack(
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(20),
-
-                    child: Image.file(
-                      image!,
-                      width: double.infinity,
-                      height: double.infinity,
-                      fit: BoxFit.cover,
-                    ),
-                  ),
-
-                  Positioned(
-                    top: 8,
-                    right: 8,
-
-                    child: CircleAvatar(
-                      backgroundColor: Colors.white,
-
-                      child: IconButton(
-                        onPressed: onRemove,
-                        icon: const Icon(Icons.close),
-                      ),
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ],
               ),
+            ),
+          ),
+        ],
       ),
     );
   }

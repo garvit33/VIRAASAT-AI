@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'screens/products/products_screen.dart';
 
-
+import 'core/routing/app_router.dart';
 import 'core/theme/app_theme.dart';
 
 void main() {
@@ -18,10 +17,10 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-  debugShowCheckedModeBanner: false,
-  theme: AppTheme.lightTheme,
-  home: const ProductsScreen(),
-);
+    return MaterialApp.router(
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.lightTheme,
+      routerConfig: AppRouter.router,
+    );
   }
 }

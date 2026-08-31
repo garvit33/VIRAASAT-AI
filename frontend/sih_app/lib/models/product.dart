@@ -2,19 +2,29 @@ class Product {
   final String? id;
   final String name;
   final String description;
-  final String region;
+  final String artisanStory;
+  final String origin;
+  final String material;
+  final String craftTechnique;
+  final String category;
   final String language;
   final double price;
-  final String? imageUrl;
+  final List<String> imageUrls;
+  final bool giTagVerified;
 
   const Product({
     this.id,
     required this.name,
     required this.description,
-    required this.region,
+    required this.artisanStory,
+    required this.origin,
+    required this.material,
+    required this.craftTechnique,
+    required this.category,
     required this.language,
     required this.price,
-    this.imageUrl,
+    required this.imageUrls,
+    required this.giTagVerified,
   });
 
   factory Product.fromJson(Map<String, dynamic> json) {
@@ -22,10 +32,17 @@ class Product {
       id: json['id']?.toString(),
       name: json['name'] ?? '',
       description: json['description'] ?? '',
-      region: json['region'] ?? '',
-      language: json['language'] ?? '',
+      artisanStory: json['artisanStory'] ?? '',
+      origin: json['origin'] ?? '',
+      material: json['material'] ?? '',
+      craftTechnique: json['craftTechnique'] ?? '',
+      category: json['category'] ?? '',
+      language: json['language'] ?? 'English',
       price: (json['price'] as num?)?.toDouble() ?? 0,
-      imageUrl: json['imageUrl'],
+      imageUrls: List<String>.from(
+        json['imageUrls'] ?? [],
+      ),
+      giTagVerified: json['giTagVerified'] ?? false,
     );
   }
 
@@ -34,10 +51,15 @@ class Product {
       'id': id,
       'name': name,
       'description': description,
-      'region': region,
+      'artisanStory': artisanStory,
+      'origin': origin,
+      'material': material,
+      'craftTechnique': craftTechnique,
+      'category': category,
       'language': language,
       'price': price,
-      'imageUrl': imageUrl,
+      'imageUrls': imageUrls,
+      'giTagVerified': giTagVerified,
     };
   }
 }

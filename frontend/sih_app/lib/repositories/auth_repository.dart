@@ -1,0 +1,20 @@
+import '../models/user.dart';
+
+abstract class AuthRepository {
+  Future<AppUser?> getCurrentUser();
+
+  Future<AppUser> login({
+    required String email,
+    required String password,
+  });
+
+  Future<AppUser> register({
+    required String name,
+    required String email,
+    required String password,
+    required String role,
+    required String language,
+  });
+
+  Future<void> logout();
+}
