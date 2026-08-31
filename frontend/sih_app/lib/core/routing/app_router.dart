@@ -1,7 +1,8 @@
 import 'package:go_router/go_router.dart';
-
+import '../../screens/profile/artisan_profile_screen.dart';
 import '../../screens/splash/splash_screen.dart';
 import '../../screens/artisan/artisan_dashboard_screen.dart';
+import '../../screens/profile/edit_profile_screen.dart';
 
 class AppRouter {
   static final router = GoRouter(
@@ -20,6 +21,18 @@ class AppRouter {
         path: '/artisan',
         builder: (context, state) =>
             const ArtisanDashboardScreen(),
+      ),
+      //profile
+      GoRoute(
+        path: '/artisan/profile',
+        builder: (context, state) =>
+            const ArtisanProfileScreen(),
+      ),
+      //edit profile
+      GoRoute(
+        path: '/artisan/profile/edit',
+        builder: (context, state) =>
+            const EditProfileScreen(),
       ),
     ],
   );
