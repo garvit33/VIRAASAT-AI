@@ -116,17 +116,6 @@ class _AddProductScreenState
 }
 
   // --------------------------------------------------
-  // VOICE
-  // --------------------------------------------------
-
-  void toggleListening() {
-    final notifier = ref.read(addProductProvider.notifier);
-    final state = ref.read(addProductProvider);
-
-    notifier.setListening(!state.isListening);
-  }
-
-  // --------------------------------------------------
   // AI DESCRIPTION
   // --------------------------------------------------
 
@@ -329,12 +318,9 @@ class _AddProductScreenState
             const SizedBox(height: 12),
 
             VoiceInputWidget(
-              isListening: productState.isListening,
               language: productState.selectedLanguage,
               languages: languages,
               inputText: productState.artisanStory,
-
-              onMicPressed: toggleListening,
 
               onLanguageChanged: (value) {
                 ref
@@ -346,6 +332,20 @@ class _AddProductScreenState
                 ref
                     .read(addProductProvider.notifier)
                     .setArtisanStory(value);
+              },
+
+              onAudioRecorded: (file) async {
+                final path = await ref
+                    .read(addProductProvider.notifier)
+                    .uploadAudio(file);
+
+                if (path != null && context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Voice recording uploaded'),
+                    ),
+                  );
+                }
               },
             ),
 

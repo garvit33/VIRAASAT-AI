@@ -320,6 +320,38 @@ class AddProductNotifier
       images: images,
     );
   }
+  //audio record
+  Future<String?> uploadAudio(File file) async {
+  try {
+    state = state.copyWith(
+      clearError: true,
+    );
+
+    final user =
+        Supabase.instance.client.auth.currentUser;
+
+    if (user == null) {
+      throw Exception('User is not logged in.');
+    }
+
+    final repository =
+        ref.read(storageRepositoryProvider);
+
+    final storagePath =
+        await repository.uploadAudio(
+      file: file,
+      userId: user.id,
+    );
+
+    return storagePath;
+  } catch (error) {
+    state = state.copyWith(
+      errorMessage: error.toString(),
+    );
+
+    return null;
+  }
+}
 
   // --------------------------------------------------
   // LANGUAGE

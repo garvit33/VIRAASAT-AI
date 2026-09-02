@@ -30,7 +30,7 @@ class SupabaseStorageRepository implements StorageRepository {
     required String userId,
   }) async {
     final fileName =
-        '${DateTime.now().microsecondsSinceEpoch}.wav';
+        '${DateTime.now().microsecondsSinceEpoch}.m4a';
 
     final path = 'private/$userId/$fileName';
 
