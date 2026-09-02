@@ -56,9 +56,13 @@ class _AddProductScreenState
 
   if (image == null) return;
 
-  ref.read(addProductProvider.notifier).addImage(
-        File(image.path),
-      );
+  final notifier = ref.read(addProductProvider.notifier);
+
+  notifier.addImage(File(image.path));
+
+  final index = ref.read(addProductProvider).images.length - 1;
+
+  await notifier.uploadImage(index);
 }
 
 //image proccesing

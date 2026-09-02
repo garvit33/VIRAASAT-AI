@@ -2,12 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/user.dart';
 import '../repositories/auth_repository.dart';
+import '../repositories/supabase_auth_repository.dart';
 
 final authRepositoryProvider =
     Provider<AuthRepository>((ref) {
-  throw UnimplementedError(
-    'AuthRepository has not been configured.',
-  );
+  return SupabaseAuthRepository();
 });
 
 final authProvider =
@@ -130,7 +129,7 @@ class AuthNotifier extends Notifier<AuthState> {
       final repository =
           ref.read(authRepositoryProvider);
 
-      final user = await repository.register(
+      await repository.register(
         name: name,
         email: email,
         password: password,
@@ -139,8 +138,8 @@ class AuthNotifier extends Notifier<AuthState> {
       );
 
       state = state.copyWith(
-        user: user,
-        isAuthenticated: true,
+        clearUser: true,
+        isAuthenticated: false,
         isLoading: false,
       );
     } catch (error) {

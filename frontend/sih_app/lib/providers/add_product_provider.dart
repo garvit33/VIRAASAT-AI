@@ -1,6 +1,9 @@
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../providers/storage_provider.dart';
 
 enum ImageProcessingStatus {
   local,
@@ -16,12 +19,14 @@ enum ProductImageSource {
 
 class ProductImage {
   final File original;
+  final String? storagePath;
   final String? processedUrl;
   final ImageProcessingStatus status;
   final ProductImageSource selectedSource;
 
   const ProductImage({
     required this.original,
+    this.storagePath,
     this.processedUrl,
     this.status = ImageProcessingStatus.local,
     this.selectedSource = ProductImageSource.original,
@@ -29,12 +34,14 @@ class ProductImage {
 
   ProductImage copyWith({
     File? original,
+    String? storagePath,
     String? processedUrl,
     ImageProcessingStatus? status,
     ProductImageSource? selectedSource,
   }) {
     return ProductImage(
       original: original ?? this.original,
+      storagePath: storagePath ?? this.storagePath,
       processedUrl: processedUrl ?? this.processedUrl,
       status: status ?? this.status,
       selectedSource:
@@ -129,13 +136,11 @@ class AddProductState {
       suggestedPrice:
           clearSuggestedPrice
               ? null
-              : suggestedPrice ??
-                  this.suggestedPrice,
+              : suggestedPrice ?? this.suggestedPrice,
       errorMessage:
           clearError
               ? null
-              : errorMessage ??
-                  this.errorMessage,
+              : errorMessage ?? this.errorMessage,
     );
   }
 }
@@ -165,6 +170,7 @@ class AddProductNotifier
         ...state.images,
         ProductImage(original: image),
       ],
+      clearError: true,
     );
   }
 
@@ -182,6 +188,55 @@ class AddProductNotifier
     state = state.copyWith(
       images: images,
     );
+  }
+
+  Future<void> uploadImage(int index) async {
+    final images =
+        List<ProductImage>.from(state.images);
+
+    if (index < 0 ||
+        index >= images.length) {
+      return;
+    }
+
+    try {
+      state = state.copyWith(
+        clearError: true,
+      );
+
+      final image = images[index];
+
+      final user =
+          Supabase.instance.client.auth.currentUser;
+
+      if (user == null) {
+        throw Exception(
+          'User is not logged in.',
+        );
+      }
+
+      final repository =
+          ref.read(storageRepositoryProvider);
+
+      final storagePath =
+          await repository.uploadProductImage(
+        file: image.original,
+        userId: user.id,
+      );
+
+      images[index] =
+          image.copyWith(
+        storagePath: storagePath,
+      );
+
+      state = state.copyWith(
+        images: images,
+      );
+    } catch (error) {
+      state = state.copyWith(
+        errorMessage: error.toString(),
+      );
+    }
   }
 
   void setImageProcessing(
