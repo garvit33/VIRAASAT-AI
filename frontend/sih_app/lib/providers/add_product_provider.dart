@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:sih_app/core/utils/product_id_generator.dart';
 
 import '../providers/storage_provider.dart';
 
@@ -65,12 +66,15 @@ class AddProductState {
   final String category;
   final String craftTechnique;
 
+  final String? productId;
+
   final bool giTagVerified;
 
   final String? suggestedPrice;
   final String? errorMessage;
 
   const AddProductState({
+    this.productId,
     this.images = const [],
     this.isListening = false,
     this.isGeneratingDescription = false,
@@ -89,6 +93,7 @@ class AddProductState {
 
   AddProductState copyWith({
     List<ProductImage>? images,
+    String? productId,
     bool? isListening,
     bool? isGeneratingDescription,
     bool? isSuggestingPrice,
@@ -106,37 +111,52 @@ class AddProductState {
     bool clearSuggestedPrice = false,
   }) {
     return AddProductState(
+      productId: productId ?? this.productId,
+
       images: images ?? this.images,
+
       isListening:
           isListening ?? this.isListening,
+
       isGeneratingDescription:
           isGeneratingDescription ??
               this.isGeneratingDescription,
+
       isSuggestingPrice:
           isSuggestingPrice ??
               this.isSuggestingPrice,
+
       isDetectingCategory:
           isDetectingCategory ??
               this.isDetectingCategory,
+
       isExtractingTechnique:
           isExtractingTechnique ??
               this.isExtractingTechnique,
+
       isPublishing:
           isPublishing ?? this.isPublishing,
+
       selectedLanguage:
           selectedLanguage ?? this.selectedLanguage,
+
       artisanStory:
           artisanStory ?? this.artisanStory,
+
       category:
           category ?? this.category,
+
       craftTechnique:
           craftTechnique ?? this.craftTechnique,
+
       giTagVerified:
           giTagVerified ?? this.giTagVerified,
+
       suggestedPrice:
           clearSuggestedPrice
               ? null
               : suggestedPrice ?? this.suggestedPrice,
+
       errorMessage:
           clearError
               ? null
@@ -161,14 +181,30 @@ class AddProductNotifier
   }
 
   // --------------------------------------------------
+  // PRODUCT ID
+  // --------------------------------------------------
+
+  void ensureProductId() {
+    if (state.productId != null) return;
+
+    state = state.copyWith(
+      productId: ProductIdGenerator.generate(),
+    );
+  }
+
+  // --------------------------------------------------
   // IMAGE
   // --------------------------------------------------
 
   void addImage(File image) {
+    ensureProductId();
+
     state = state.copyWith(
       images: [
         ...state.images,
-        ProductImage(original: image),
+        ProductImage(
+          original: image,
+        ),
       ],
       clearError: true,
     );
@@ -191,6 +227,8 @@ class AddProductNotifier
   }
 
   Future<void> uploadImage(int index) async {
+    ensureProductId();
+
     final images =
         List<ProductImage>.from(state.images);
 
@@ -206,22 +244,13 @@ class AddProductNotifier
 
       final image = images[index];
 
-      final user =
-          Supabase.instance.client.auth.currentUser;
-
-      if (user == null) {
-        throw Exception(
-          'User is not logged in.',
-        );
-      }
-
       final repository =
           ref.read(storageRepositoryProvider);
 
       final storagePath =
           await repository.uploadProductImage(
         file: image.original,
-        userId: user.id,
+        productId: state.productId!,
       );
 
       images[index] =
@@ -320,38 +349,37 @@ class AddProductNotifier
       images: images,
     );
   }
-  //audio record
+
+  // --------------------------------------------------
+  // AUDIO
+  // --------------------------------------------------
+
   Future<String?> uploadAudio(File file) async {
-  try {
-    state = state.copyWith(
-      clearError: true,
-    );
+    ensureProductId();
 
-    final user =
-        Supabase.instance.client.auth.currentUser;
+    try {
+      state = state.copyWith(
+        clearError: true,
+      );
 
-    if (user == null) {
-      throw Exception('User is not logged in.');
+      final repository =
+          ref.read(storageRepositoryProvider);
+
+      final storagePath =
+          await repository.uploadAudio(
+        file: file,
+        productId: state.productId!,
+      );
+
+      return storagePath;
+    } catch (error) {
+      state = state.copyWith(
+        errorMessage: error.toString(),
+      );
+
+      return null;
     }
-
-    final repository =
-        ref.read(storageRepositoryProvider);
-
-    final storagePath =
-        await repository.uploadAudio(
-      file: file,
-      userId: user.id,
-    );
-
-    return storagePath;
-  } catch (error) {
-    state = state.copyWith(
-      errorMessage: error.toString(),
-    );
-
-    return null;
   }
-}
 
   // --------------------------------------------------
   // LANGUAGE

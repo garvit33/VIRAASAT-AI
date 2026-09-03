@@ -10,12 +10,13 @@ class SupabaseStorageRepository implements StorageRepository {
   @override
   Future<String> uploadProductImage({
     required File file,
-    required String userId,
+    required String productId,
   }) async {
     final fileName =
         '${DateTime.now().microsecondsSinceEpoch}.jpg';
 
-    final path = 'private/$userId/$fileName';
+    final path =
+        'private/$productId/$fileName';
 
     await _client.storage
         .from('product-images')
@@ -27,12 +28,13 @@ class SupabaseStorageRepository implements StorageRepository {
   @override
   Future<String> uploadAudio({
     required File file,
-    required String userId,
+    required String productId,
   }) async {
     final fileName =
         '${DateTime.now().microsecondsSinceEpoch}.m4a';
 
-    final path = 'private/$userId/$fileName';
+    final path =
+        'private/$productId/$fileName';
 
     await _client.storage
         .from('audio')
