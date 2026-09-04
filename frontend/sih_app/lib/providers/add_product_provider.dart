@@ -1,9 +1,11 @@
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+
 import 'package:sih_app/core/utils/product_id_generator.dart';
 
+import '../models/product.dart';
+import '../providers/product_provider.dart';
 import '../providers/storage_provider.dart';
 
 enum ImageProcessingStatus {
@@ -52,159 +54,214 @@ class ProductImage {
 }
 
 class AddProductState {
+  final String? productId;
+
   final List<ProductImage> images;
 
-  final bool isListening;
+  final String? audioStoragePath;
+  final String? audioDuration;
+
+  final String selectedLanguage;
+  final String artisanStory;
+
+  final String name;
+  final String description;
+  final String category;
+  final String craftTechnique;
+  final String material;
+  final String origin;
+
+  final String hsnCode;
+
+  final double? price;
+  final int stockQuantity;
+
+  final bool giTagVerified;
+  final String giCertificateNumber;
+
   final bool isGeneratingDescription;
   final bool isSuggestingPrice;
   final bool isDetectingCategory;
   final bool isExtractingTechnique;
-  final bool isPublishing;
-
-  final String selectedLanguage;
-  final String artisanStory;
-  final String category;
-  final String craftTechnique;
-
-  final String? productId;
-
-  final bool giTagVerified;
+  final bool isAutoFilling;
 
   final String? suggestedPrice;
+  final String? suggestedPriceRange;
+
+  final bool isListening;
+  final bool isPublishing;
+
   final String? errorMessage;
 
   const AddProductState({
     this.productId,
     this.images = const [],
-    this.isListening = false,
+    this.audioStoragePath,
+    this.audioDuration,
+    this.selectedLanguage = 'Hindi',
+    this.artisanStory = '',
+    this.name = '',
+    this.description = '',
+    this.category = '',
+    this.craftTechnique = '',
+    this.material = '',
+    this.origin = '',
+    this.hsnCode = '',
+    this.price,
+    this.stockQuantity = 0,
+    this.giTagVerified = false,
+    this.giCertificateNumber = '',
     this.isGeneratingDescription = false,
     this.isSuggestingPrice = false,
     this.isDetectingCategory = false,
     this.isExtractingTechnique = false,
-    this.isPublishing = false,
-    this.selectedLanguage = 'Hindi',
-    this.artisanStory = '',
-    this.category = '',
-    this.craftTechnique = '',
-    this.giTagVerified = false,
+    this.isAutoFilling = false,
     this.suggestedPrice,
+    this.suggestedPriceRange,
+    this.isListening = false,
+    this.isPublishing = false,
     this.errorMessage,
   });
 
   AddProductState copyWith({
-    List<ProductImage>? images,
     String? productId,
-    bool? isListening,
+    List<ProductImage>? images,
+    String? audioStoragePath,
+    String? audioDuration,
+    String? selectedLanguage,
+    String? artisanStory,
+    String? name,
+    String? description,
+    String? category,
+    String? craftTechnique,
+    String? material,
+    String? origin,
+    String? hsnCode,
+    double? price,
+    int? stockQuantity,
+    bool? giTagVerified,
+    String? giCertificateNumber,
     bool? isGeneratingDescription,
     bool? isSuggestingPrice,
     bool? isDetectingCategory,
     bool? isExtractingTechnique,
-    bool? isPublishing,
-    String? selectedLanguage,
-    String? artisanStory,
-    String? category,
-    String? craftTechnique,
-    bool? giTagVerified,
+    bool? isAutoFilling,
     String? suggestedPrice,
+    String? suggestedPriceRange,
+    bool? isListening,
+    bool? isPublishing,
     String? errorMessage,
     bool clearError = false,
     bool clearSuggestedPrice = false,
+    bool clearSuggestedPriceRange = false,
   }) {
     return AddProductState(
       productId: productId ?? this.productId,
-
       images: images ?? this.images,
-
-      isListening:
-          isListening ?? this.isListening,
-
+      audioStoragePath:
+          audioStoragePath ?? this.audioStoragePath,
+      audioDuration:
+          audioDuration ?? this.audioDuration,
+      selectedLanguage:
+          selectedLanguage ?? this.selectedLanguage,
+      artisanStory:
+          artisanStory ?? this.artisanStory,
+      name: name ?? this.name,
+      description:
+          description ?? this.description,
+      category:
+          category ?? this.category,
+      craftTechnique:
+          craftTechnique ?? this.craftTechnique,
+      material:
+          material ?? this.material,
+      origin:
+          origin ?? this.origin,
+      hsnCode:
+          hsnCode ?? this.hsnCode,
+      price:
+          price ?? this.price,
+      stockQuantity:
+          stockQuantity ?? this.stockQuantity,
+      giTagVerified:
+          giTagVerified ?? this.giTagVerified,
+      giCertificateNumber:
+          giCertificateNumber ?? this.giCertificateNumber,
       isGeneratingDescription:
           isGeneratingDescription ??
               this.isGeneratingDescription,
-
       isSuggestingPrice:
           isSuggestingPrice ??
               this.isSuggestingPrice,
-
       isDetectingCategory:
           isDetectingCategory ??
               this.isDetectingCategory,
-
       isExtractingTechnique:
           isExtractingTechnique ??
               this.isExtractingTechnique,
-
-      isPublishing:
-          isPublishing ?? this.isPublishing,
-
-      selectedLanguage:
-          selectedLanguage ?? this.selectedLanguage,
-
-      artisanStory:
-          artisanStory ?? this.artisanStory,
-
-      category:
-          category ?? this.category,
-
-      craftTechnique:
-          craftTechnique ?? this.craftTechnique,
-
-      giTagVerified:
-          giTagVerified ?? this.giTagVerified,
-
+      isAutoFilling:
+          isAutoFilling ??
+              this.isAutoFilling,
       suggestedPrice:
           clearSuggestedPrice
               ? null
-              : suggestedPrice ?? this.suggestedPrice,
-
+              : suggestedPrice ??
+                  this.suggestedPrice,
+      suggestedPriceRange:
+          clearSuggestedPriceRange
+              ? null
+              : suggestedPriceRange ??
+                  this.suggestedPriceRange,
+      isListening:
+          isListening ?? this.isListening,
+      isPublishing:
+          isPublishing ?? this.isPublishing,
       errorMessage:
           clearError
               ? null
-              : errorMessage ?? this.errorMessage,
+              : errorMessage ??
+                  this.errorMessage,
     );
   }
 }
 
-final addProductProvider =
-    NotifierProvider<
-        AddProductNotifier,
-        AddProductState>(
-  AddProductNotifier.new,
-);
-
 class AddProductNotifier
     extends Notifier<AddProductState> {
-
   @override
   AddProductState build() {
     return const AddProductState();
   }
 
-  // --------------------------------------------------
+  // ═══════════════════════════════════════════════
   // PRODUCT ID
-  // --------------------------------------------------
+  // ═══════════════════════════════════════════════
 
   void ensureProductId() {
-    if (state.productId != null) return;
+    if (state.productId != null) {
+      return;
+    }
 
     state = state.copyWith(
       productId: ProductIdGenerator.generate(),
     );
   }
 
-  // --------------------------------------------------
-  // IMAGE
-  // --------------------------------------------------
+  // ═══════════════════════════════════════════════
+  // IMAGES
+  // ═══════════════════════════════════════════════
 
   void addImage(File image) {
+    if (state.images.length >= 5) {
+      setError('You can add up to 5 photos.');
+      return;
+    }
+
     ensureProductId();
 
     state = state.copyWith(
       images: [
         ...state.images,
-        ProductImage(
-          original: image,
-        ),
+        ProductImage(original: image),
       ],
       clearError: true,
     );
@@ -253,8 +310,7 @@ class AddProductNotifier
         productId: state.productId!,
       );
 
-      images[index] =
-          image.copyWith(
+      images[index] = image.copyWith(
         storagePath: storagePath,
       );
 
@@ -262,11 +318,13 @@ class AddProductNotifier
         images: images,
       );
     } catch (error) {
-      state = state.copyWith(
-        errorMessage: error.toString(),
-      );
+      setError(error.toString());
     }
   }
+
+  // ═══════════════════════════════════════════════
+  // IMAGE PROCESSING
+  // ═══════════════════════════════════════════════
 
   void setImageProcessing(
     int index,
@@ -350,11 +408,14 @@ class AddProductNotifier
     );
   }
 
-  // --------------------------------------------------
+  // ═══════════════════════════════════════════════
   // AUDIO
-  // --------------------------------------------------
+  // ═══════════════════════════════════════════════
 
-  Future<String?> uploadAudio(File file) async {
+  Future<String?> uploadAudio(
+    File file, {
+    String? duration,
+  }) async {
     ensureProductId();
 
     try {
@@ -371,19 +432,34 @@ class AddProductNotifier
         productId: state.productId!,
       );
 
-      return storagePath;
-    } catch (error) {
       state = state.copyWith(
-        errorMessage: error.toString(),
+        audioStoragePath: storagePath,
+        audioDuration: duration,
       );
 
+      return storagePath;
+    } catch (error) {
+      setError(error.toString());
       return null;
     }
   }
 
-  // --------------------------------------------------
-  // LANGUAGE
-  // --------------------------------------------------
+  void setAudioDuration(String duration) {
+    state = state.copyWith(
+      audioDuration: duration,
+    );
+  }
+
+  void clearAudio() {
+    state = state.copyWith(
+      audioStoragePath: '',
+      audioDuration: '',
+    );
+  }
+
+  // ═══════════════════════════════════════════════
+  // STEP 1 — STORY
+  // ═══════════════════════════════════════════════
 
   void setLanguage(String language) {
     state = state.copyWith(
@@ -391,19 +467,27 @@ class AddProductNotifier
     );
   }
 
-  // --------------------------------------------------
-  // ARTISAN STORY
-  // --------------------------------------------------
-
   void setArtisanStory(String value) {
     state = state.copyWith(
       artisanStory: value,
     );
   }
 
-  // --------------------------------------------------
-  // CATEGORY
-  // --------------------------------------------------
+  // ═══════════════════════════════════════════════
+  // STEP 2 — PRODUCT DETAILS
+  // ═══════════════════════════════════════════════
+
+  void setName(String value) {
+    state = state.copyWith(
+      name: value,
+    );
+  }
+
+  void setDescription(String value) {
+    state = state.copyWith(
+      description: value,
+    );
+  }
 
   void setCategory(String value) {
     state = state.copyWith(
@@ -411,19 +495,67 @@ class AddProductNotifier
     );
   }
 
-  // --------------------------------------------------
-  // CRAFT TECHNIQUE
-  // --------------------------------------------------
-
   void setCraftTechnique(String value) {
     state = state.copyWith(
       craftTechnique: value,
     );
   }
 
-  // --------------------------------------------------
+  void setMaterial(String value) {
+    state = state.copyWith(
+      material: value,
+    );
+  }
+
+  void setOrigin(String value) {
+    state = state.copyWith(
+      origin: value,
+    );
+  }
+
+  void setHsnCode(String value) {
+    state = state.copyWith(
+      hsnCode: value,
+    );
+  }
+
+  void setPrice(double? value) {
+    state = state.copyWith(
+      price: value,
+    );
+  }
+
+  void setStockQuantity(int value) {
+    if (value < 0) {
+      value = 0;
+    }
+
+    state = state.copyWith(
+      stockQuantity: value,
+    );
+  }
+
+  void increaseStock() {
+    state = state.copyWith(
+      stockQuantity:
+          state.stockQuantity + 1,
+    );
+  }
+
+  void decreaseStock() {
+    if (state.stockQuantity <= 0) {
+      return;
+    }
+
+    state = state.copyWith(
+      stockQuantity:
+          state.stockQuantity - 1,
+    );
+  }
+
+  // ═══════════════════════════════════════════════
   // GI TAG
-  // --------------------------------------------------
+  // ═══════════════════════════════════════════════
 
   void setGiTagVerified(bool value) {
     state = state.copyWith(
@@ -431,19 +563,23 @@ class AddProductNotifier
     );
   }
 
-  // --------------------------------------------------
-  // VOICE
-  // --------------------------------------------------
-
-  void setListening(bool value) {
+  void setGiCertificateNumber(
+    String value,
+  ) {
     state = state.copyWith(
-      isListening: value,
+      giCertificateNumber: value,
     );
   }
 
-  // --------------------------------------------------
-  // AI DESCRIPTION
-  // --------------------------------------------------
+  // ═══════════════════════════════════════════════
+  // AI STATE
+  // ═══════════════════════════════════════════════
+
+  void setAutoFilling(bool value) {
+    state = state.copyWith(
+      isAutoFilling: value,
+    );
+  }
 
   void setGeneratingDescription(
     bool value,
@@ -453,21 +589,17 @@ class AddProductNotifier
     );
   }
 
-  // --------------------------------------------------
-  // AI CATEGORY
-  // --------------------------------------------------
+  void setSuggestingPrice(bool value) {
+    state = state.copyWith(
+      isSuggestingPrice: value,
+    );
+  }
 
-  void setDetectingCategory(
-    bool value,
-  ) {
+  void setDetectingCategory(bool value) {
     state = state.copyWith(
       isDetectingCategory: value,
     );
   }
-
-  // --------------------------------------------------
-  // AI TECHNIQUE
-  // --------------------------------------------------
 
   void setExtractingTechnique(
     bool value,
@@ -477,17 +609,9 @@ class AddProductNotifier
     );
   }
 
-  // --------------------------------------------------
-  // AI PRICE
-  // --------------------------------------------------
-
-  void setSuggestingPrice(bool value) {
-    state = state.copyWith(
-      isSuggestingPrice: value,
-    );
-  }
-
-  void setSuggestedPrice(String? price) {
+  void setSuggestedPrice(
+    String? price,
+  ) {
     state = state.copyWith(
       suggestedPrice: price,
       clearSuggestedPrice:
@@ -495,9 +619,152 @@ class AddProductNotifier
     );
   }
 
-  // --------------------------------------------------
+  void setSuggestedPriceRange(
+    String? range,
+  ) {
+    state = state.copyWith(
+      suggestedPriceRange: range,
+      clearSuggestedPriceRange:
+          range == null,
+    );
+  }
+
+  // ═══════════════════════════════════════════════
   // PUBLISH
-  // --------------------------------------------------
+  // ═══════════════════════════════════════════════
+
+  Future<bool> publishProduct() async {
+    if (state.isPublishing) {
+      return false;
+    }
+
+    if (state.productId == null) {
+      setError(
+        'Product ID is missing.',
+      );
+      return false;
+    }
+
+    if (state.name.trim().isEmpty) {
+      setError(
+        'Product name is required.',
+      );
+      return false;
+    }
+
+    if (state.price == null ||
+        state.price! <= 0) {
+      setError(
+        'Enter a valid product price.',
+      );
+      return false;
+    }
+
+    if (state.stockQuantity < 0) {
+      setError(
+        'Stock quantity cannot be negative.',
+      );
+      return false;
+    }
+
+    if (state.images.isEmpty) {
+      setError(
+        'Add at least one product image.',
+      );
+      return false;
+    }
+
+    final missingUploads =
+        state.images.any(
+      (image) =>
+          image.storagePath == null ||
+          image.storagePath!.isEmpty,
+    );
+
+    if (missingUploads) {
+      setError(
+        'Please wait for all product images to upload.',
+      );
+      return false;
+    }
+
+    state = state.copyWith(
+      isPublishing: true,
+      clearError: true,
+    );
+
+    try {
+      final product =
+          Product(
+        id: state.productId,
+        name: state.name.trim(),
+        description:
+            state.description.trim(),
+        artisanStory:
+            state.artisanStory.trim(),
+        origin: state.origin.trim(),
+        material:
+            state.material.trim(),
+        craftTechnique:
+            state.craftTechnique.trim(),
+        category:
+            state.category.trim(),
+        language:
+            state.selectedLanguage,
+        price: state.price!,
+        stockQuantity:
+            state.stockQuantity,
+        hsnCode:
+            state.hsnCode.trim(),
+        giTagVerified:
+            state.giTagVerified,
+        giCertificateNumber:
+            state.giCertificateNumber.trim(),
+        imageUrls:
+            state.images
+                .map(
+                  (image) =>
+                      image.storagePath!,
+                )
+                .toList(),
+        status: 'published',
+      );
+
+      final repository =
+          ref.read(
+        productRepositoryProvider,
+      );
+
+      await repository.createProduct(
+        product,
+      );
+
+      state = state.copyWith(
+        isPublishing: false,
+        clearError: true,
+      );
+
+      return true;
+    } catch (error) {
+      state = state.copyWith(
+        isPublishing: false,
+        errorMessage:
+            error.toString(),
+      );
+
+      return false;
+    }
+  }
+
+  // ═══════════════════════════════════════════════
+  // UI STATE
+  // ═══════════════════════════════════════════════
+
+  void setListening(bool value) {
+    state = state.copyWith(
+      isListening: value,
+    );
+  }
 
   void setPublishing(bool value) {
     state = state.copyWith(
@@ -505,9 +772,9 @@ class AddProductNotifier
     );
   }
 
-  // --------------------------------------------------
-  // ERROR
-  // --------------------------------------------------
+  // ═══════════════════════════════════════════════
+  // ERRORS
+  // ═══════════════════════════════════════════════
 
   void setError(String? message) {
     state = state.copyWith(
@@ -515,4 +782,19 @@ class AddProductNotifier
       clearError: message == null,
     );
   }
+
+  // ═══════════════════════════════════════════════
+  // RESET
+  // ═══════════════════════════════════════════════
+
+  void reset() {
+    state = const AddProductState();
+  }
 }
+
+final addProductProvider =
+    NotifierProvider<
+        AddProductNotifier,
+        AddProductState>(
+  AddProductNotifier.new,
+);

@@ -2,12 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/product.dart';
 import '../repositories/product_repository.dart';
+import '../repositories/supabase_product_repository.dart';
 
 final productRepositoryProvider =
     Provider<ProductRepository>((ref) {
-  throw UnimplementedError(
-    'ProductRepository has not been configured.',
-  );
+  return SupabaseProductRepository();
 });
 
 final productsProvider =
@@ -25,7 +24,13 @@ class ProductsNotifier
     return repository.getProducts();
   }
 
-  Future<void> addProduct(Product product) async {
+  // ------------------------------------------------------------
+  // ADD PRODUCT
+  // ------------------------------------------------------------
+
+  Future<Product> addProduct(
+    Product product,
+  ) async {
     final repository =
         ref.read(productRepositoryProvider);
 
@@ -40,13 +45,60 @@ class ProductsNotifier
         ...currentProducts,
         createdProduct,
       ]);
+
+      return createdProduct;
     } catch (error, stackTrace) {
       state = AsyncError(
         error,
         stackTrace,
       );
+
+      rethrow;
     }
   }
+
+  // ------------------------------------------------------------
+  // UPDATE PRODUCT
+  // ------------------------------------------------------------
+
+  Future<Product> updateProduct(
+    Product product,
+  ) async {
+    final repository =
+        ref.read(productRepositoryProvider);
+
+    try {
+      final updatedProduct =
+          await repository.updateProduct(product);
+
+      final currentProducts =
+          state.value ?? [];
+
+      state = AsyncData(
+        currentProducts.map((existingProduct) {
+          if (existingProduct.id ==
+              updatedProduct.id) {
+            return updatedProduct;
+          }
+
+          return existingProduct;
+        }).toList(),
+      );
+
+      return updatedProduct;
+    } catch (error, stackTrace) {
+      state = AsyncError(
+        error,
+        stackTrace,
+      );
+
+      rethrow;
+    }
+  }
+
+  // ------------------------------------------------------------
+  // DELETE PRODUCT
+  // ------------------------------------------------------------
 
   Future<void> deleteProduct(
     String productId,
@@ -55,7 +107,9 @@ class ProductsNotifier
         ref.read(productRepositoryProvider);
 
     try {
-      await repository.deleteProduct(productId);
+      await repository.deleteProduct(
+        productId,
+      );
 
       final currentProducts =
           state.value ?? [];
@@ -63,10 +117,36 @@ class ProductsNotifier
       state = AsyncData(
         currentProducts
             .where(
-              (product) => product.id != productId,
+              (product) =>
+                  product.id != productId,
             )
             .toList(),
       );
+    } catch (error, stackTrace) {
+      state = AsyncError(
+        error,
+        stackTrace,
+      );
+
+      rethrow;
+    }
+  }
+
+  // ------------------------------------------------------------
+  // REFRESH PRODUCTS
+  // ------------------------------------------------------------
+
+  Future<void> refreshProducts() async {
+    state = const AsyncLoading();
+
+    try {
+      final repository =
+          ref.read(productRepositoryProvider);
+
+      final products =
+          await repository.getProducts();
+
+      state = AsyncData(products);
     } catch (error, stackTrace) {
       state = AsyncError(
         error,
