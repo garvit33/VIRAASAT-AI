@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../widgets/app_button.dart';
 import '../products/add_product_screen.dart';
-import '../products/products_screen.dart';
-
 
 class ArtisanDashboardScreen extends StatelessWidget {
   const ArtisanDashboardScreen({super.key});
@@ -36,10 +35,10 @@ class ArtisanDashboardScreen extends StatelessWidget {
         padding: const EdgeInsets.all(20),
 
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment:
+              CrossAxisAlignment.start,
 
           children: [
-
             // GREETING
 
             const Text(
@@ -64,7 +63,8 @@ class ArtisanDashboardScreen extends StatelessWidget {
 
               decoration: BoxDecoration(
                 color: AppColors.primaryLight,
-                borderRadius: BorderRadius.circular(22),
+                borderRadius:
+                    BorderRadius.circular(22),
               ),
 
               child: Column(
@@ -82,7 +82,8 @@ class ArtisanDashboardScreen extends StatelessWidget {
 
                   const Text(
                     'Showcase your craftsmanship',
-                    style: AppTextStyles.sectionTitle,
+                    style:
+                        AppTextStyles.sectionTitle,
                   ),
 
                   const SizedBox(height: 7),
@@ -90,7 +91,8 @@ class ArtisanDashboardScreen extends StatelessWidget {
                   const Text(
                     'Upload your craft, describe it in your '
                     'own language and let AI help tell its story.',
-                    style: AppTextStyles.bodySecondary,
+                    style:
+                        AppTextStyles.bodySecondary,
                   ),
 
                   const SizedBox(height: 18),
@@ -125,18 +127,14 @@ class ArtisanDashboardScreen extends StatelessWidget {
 
             Row(
               children: [
-
                 Expanded(
                   child: _DashboardAction(
-                    icon: Icons.inventory_2_outlined,
+                    icon:
+                        Icons.inventory_2_outlined,
                     title: 'My Products',
                     onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) =>
-                              const ProductsScreen(),
-                        ),
+                      context.push(
+                        '/artisan/products',
                       );
                     },
                   ),
@@ -149,7 +147,9 @@ class ArtisanDashboardScreen extends StatelessWidget {
                     icon: Icons.person_outline,
                     title: 'My Profile',
                     onTap: () {
-                      context.push('/artisan/profile');
+                      context.push(
+                        '/artisan/profile',
+                      );
                     },
                   ),
                 ),
@@ -217,15 +217,16 @@ class _DashboardAction extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-
-      borderRadius: BorderRadius.circular(18),
+      borderRadius:
+          BorderRadius.circular(18),
 
       child: Container(
         padding: const EdgeInsets.all(18),
 
         decoration: BoxDecoration(
           color: AppColors.surface,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius:
+              BorderRadius.circular(18),
           border: Border.all(
             color: AppColors.border,
           ),
@@ -274,7 +275,8 @@ class _StatCard extends StatelessWidget {
 
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius:
+            BorderRadius.circular(16),
       ),
 
       child: Column(
@@ -292,7 +294,8 @@ class _StatCard extends StatelessWidget {
 
           Text(
             label,
-            style: AppTextStyles.bodySecondary,
+            style:
+                AppTextStyles.bodySecondary,
           ),
         ],
       ),

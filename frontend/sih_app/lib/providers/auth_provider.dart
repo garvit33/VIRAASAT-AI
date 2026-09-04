@@ -151,6 +151,47 @@ class AuthNotifier extends Notifier<AuthState> {
     }
   }
 
+  Future<void> updateProfile({
+    required String name,
+    required String craft,
+    required String origin,
+    required String bio,
+    required String language,
+  }) async {
+    state = state.copyWith(
+      isLoading: true,
+      clearError: true,
+    );
+
+    try {
+      final repository =
+          ref.read(authRepositoryProvider);
+
+      final user =
+          await repository.updateProfile(
+        name: name,
+        craft: craft,
+        origin: origin,
+        bio: bio,
+        language: language,
+      );
+
+      state = state.copyWith(
+        user: user,
+        isAuthenticated: true,
+        isLoading: false,
+        clearError: true,
+      );
+    } catch (error) {
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: error.toString(),
+      );
+
+      rethrow;
+    }
+  }
+
   Future<void> logout() async {
     final repository =
         ref.read(authRepositoryProvider);

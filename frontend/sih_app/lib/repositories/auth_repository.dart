@@ -16,5 +16,13 @@ abstract class AuthRepository {
     required String language,
   });
 
+  Future<AppUser> updateProfile({
+    required String name,
+    required String craft,
+    required String origin,
+    required String bio,
+    required String language,
+  });
+
   Future<void> logout();
 }

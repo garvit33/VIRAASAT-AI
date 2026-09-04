@@ -8,7 +8,9 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
+import '../../models/product.dart';
 import '../../providers/add_product_provider.dart';
+import '../../providers/product_provider.dart';
 import '../../widgets/ai_generate_button.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_text_field.dart';
@@ -16,7 +18,14 @@ import '../../widgets/image_upload_widget.dart';
 import '../../widgets/voice_input_widget.dart';
 
 class AddProductScreen extends ConsumerStatefulWidget {
-  const AddProductScreen({super.key});
+  final Product? product;
+
+  const AddProductScreen({
+    super.key,
+    this.product,
+  });
+
+  bool get isEditing => product != null;
 
   @override
   ConsumerState<AddProductScreen> createState() =>
@@ -28,15 +37,23 @@ class _AddProductScreenState
   int _currentStep = 0;
 
   final _nameController = TextEditingController();
-  final _descriptionController = TextEditingController();
-  final _originController = TextEditingController();
-  final _materialController = TextEditingController();
-  final _techniqueController = TextEditingController();
-  final _categoryController = TextEditingController();
-  final _priceController = TextEditingController();
-  final _hsnController = TextEditingController();
+  final _descriptionController =
+      TextEditingController();
+  final _originController =
+      TextEditingController();
+  final _materialController =
+      TextEditingController();
+  final _techniqueController =
+      TextEditingController();
+  final _categoryController =
+      TextEditingController();
+  final _priceController =
+      TextEditingController();
+  final _hsnController =
+      TextEditingController();
   final _giCertificateController =
       TextEditingController();
+  final _stockController = TextEditingController();
 
   final _priceFocusNode = FocusNode();
 
@@ -50,6 +67,42 @@ class _AddProductScreenState
     'Telugu',
     'Rajasthani',
   ];
+
+  bool get _isEditing =>
+      widget.product != null;
+
+  // ═══════════════════════════════════════════════
+  // INIT
+  // ═══════════════════════════════════════════════
+
+  @override
+  void initState() {
+    super.initState();
+
+    WidgetsBinding.instance
+        .addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+
+      if (_isEditing &&
+          widget.product != null) {
+        ref
+            .read(
+              addProductProvider.notifier,
+            )
+            .loadExistingProduct(
+              widget.product!,
+            );
+
+        setState(() {
+          _currentStep = 1;
+        });
+      } else {
+        ref.read(addProductProvider.notifier).reset();
+      }
+    });
+  }
 
   // ═══════════════════════════════════════════════
   // IMAGE PICKER
@@ -308,6 +361,11 @@ class _AddProductScreenState
   }
 
   void goBackToMedia() {
+    if (_isEditing) {
+      Navigator.pop(context);
+      return;
+    }
+
     setState(() {
       _currentStep = 0;
     });
@@ -318,8 +376,6 @@ class _AddProductScreenState
   // ═══════════════════════════════════════════════
 
   void reviewProduct() {
-    // Always take the latest value directly from
-    // the text field before reviewing.
     final priceText =
         _priceController.text.trim();
 
@@ -383,6 +439,136 @@ class _AddProductScreenState
   }
 
   // ═══════════════════════════════════════════════
+  // SAVE EDITED PRODUCT
+  // ═══════════════════════════════════════════════
+
+  Future<void> saveChanges() async {
+    final existingProduct =
+        widget.product;
+
+    if (existingProduct == null ||
+        existingProduct.id == null) {
+      _showMessage(
+        'Product information is missing.',
+      );
+      return;
+    }
+
+    final priceText =
+        _priceController.text.trim();
+
+    final parsedPrice =
+        double.tryParse(priceText);
+
+    ref
+        .read(addProductProvider.notifier)
+        .setPrice(parsedPrice);
+
+    final state =
+        ref.read(addProductProvider);
+
+    if (state.name.trim().isEmpty) {
+      _showMessage(
+        'Please enter a product title.',
+      );
+      return;
+    }
+
+    if (state.price == null ||
+        state.price! <= 0) {
+      _showMessage(
+        'Please enter a valid product price.',
+      );
+      return;
+    }
+
+    if (state.stockQuantity < 0) {
+      _showMessage(
+        'Stock quantity cannot be negative.',
+      );
+      return;
+    }
+
+    final updatedProduct = Product(
+      id: existingProduct.id,
+      name: state.name.trim(),
+      description:
+          state.description.trim(),
+      artisanStory:
+          state.artisanStory.trim(),
+      origin:
+          state.origin.trim(),
+      material:
+          state.material.trim(),
+      craftTechnique:
+          state.craftTechnique.trim(),
+      category:
+          state.category.trim(),
+      language:
+          state.selectedLanguage,
+      price:
+          state.price!,
+      stockQuantity:
+          state.stockQuantity,
+      hsnCode:
+          state.hsnCode.trim(),
+      giTagVerified:
+          state.giTagVerified,
+      giCertificateNumber:
+          state.giCertificateNumber.trim(),
+
+      // IMPORTANT:
+      // Existing Supabase storage paths
+      // are preserved during edit.
+      imageUrls:
+          existingProduct.imageUrls,
+
+      // Preserve current status.
+      status:
+          existingProduct.status,
+    );
+
+    final notifier =
+        ref.read(
+      addProductProvider.notifier,
+    );
+
+    notifier.setPublishing(true);
+
+    try {
+      await ref
+          .read(
+            productsProvider.notifier,
+          )
+          .updateProduct(
+            updatedProduct,
+          );
+
+      if (!mounted) {
+        return;
+      }
+
+      _showMessage(
+        'Product updated successfully.',
+      );
+
+      Navigator.pop(context);
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+
+      _showMessage(
+        'Could not update product.',
+      );
+    } finally {
+      if (mounted) {
+        notifier.setPublishing(false);
+      }
+    }
+  }
+
+  // ═══════════════════════════════════════════════
   // MESSAGE
   // ═══════════════════════════════════════════════
 
@@ -443,14 +629,13 @@ class _AddProductScreenState
           state.category;
     }
 
-    // Never overwrite the price while the
-    // user is actively editing it.
     if (!_priceFocusNode.hasFocus) {
       final price = state.price;
 
       final priceText = price == null
           ? ''
-          : price == price.truncateToDouble()
+          : price ==
+                  price.truncateToDouble()
               ? price.toInt().toString()
               : price.toString();
 
@@ -472,6 +657,11 @@ class _AddProductScreenState
       _giCertificateController.text =
           state.giCertificateNumber;
     }
+
+    final stockText = state.stockQuantity.toString();
+    if (_stockController.text != stockText) {
+      _stockController.text = stockText;
+    }
   }
 
   // ═══════════════════════════════════════════════
@@ -489,6 +679,7 @@ class _AddProductScreenState
     _priceController.dispose();
     _hsnController.dispose();
     _giCertificateController.dispose();
+    _stockController.dispose();
     _priceFocusNode.dispose();
 
     super.dispose();
@@ -509,9 +700,11 @@ class _AddProductScreenState
       backgroundColor:
           AppColors.background,
       appBar: AppBar(
-        title: const Text(
-          'Add Product',
-          style: TextStyle(
+        title: Text(
+          _isEditing
+              ? 'Edit Product'
+              : 'Add Product',
+          style: const TextStyle(
             fontWeight: FontWeight.bold,
           ),
         ),
@@ -558,11 +751,17 @@ class _AddProductScreenState
           _buildStepCircle(
             number: 1,
             title: 'Media',
-            active: _currentStep == 0,
-            completed: _currentStep > 0,
+            active:
+                !_isEditing &&
+                _currentStep == 0,
+            completed:
+                !_isEditing &&
+                _currentStep > 0,
           ),
           _buildStepLine(
-            active: _currentStep > 0,
+            active:
+                !_isEditing &&
+                _currentStep > 0,
           ),
           _buildStepCircle(
             number: 2,
@@ -942,14 +1141,18 @@ class _AddProductScreenState
         crossAxisAlignment:
             CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Review your product',
+          Text(
+            _isEditing
+                ? 'Edit your product'
+                : 'Review your product',
             style:
                 AppTextStyles.heading,
           ),
           const SizedBox(height: 6),
-          const Text(
-            'Check and edit the details before reviewing your listing.',
+          Text(
+            _isEditing
+                ? 'Update the product details below.'
+                : 'Check and edit the details before reviewing your listing.',
             style:
                 AppTextStyles.bodySecondary,
           ),
@@ -1332,6 +1535,8 @@ class _AddProductScreenState
               value:
                   productState
                       .giTagVerified,
+              activeThumbColor:
+                  AppColors.primary,
               onChanged:
                   (value) {
                 ref
@@ -1367,31 +1572,45 @@ class _AddProductScreenState
             ),
           ],
           const SizedBox(height: 30),
-          SizedBox(
-            width:
-                double.infinity,
-            child:
-                OutlinedButton.icon(
-              onPressed:
-                  goBackToMedia,
-              icon:
-                  const Icon(
-                Icons.arrow_back,
-              ),
-              label:
-                  const Text(
-                'Back to Photos & Story',
+
+          if (!_isEditing) ...[
+            SizedBox(
+              width:
+                  double.infinity,
+              child:
+                  OutlinedButton.icon(
+                onPressed:
+                    goBackToMedia,
+                icon:
+                    const Icon(
+                  Icons.arrow_back,
+                ),
+                label:
+                    const Text(
+                  'Back to Photos & Story',
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 12),
+            const SizedBox(height: 12),
+          ],
+
           AppButton(
             label:
-                'Review Product',
+                _isEditing
+                    ? productState.isPublishing
+                        ? 'Saving...'
+                        : 'Save Changes'
+                    : 'Review Product',
             icon:
-                Icons.rate_review_outlined,
+                _isEditing
+                    ? Icons.save_outlined
+                    : Icons.rate_review_outlined,
             onPressed:
-                reviewProduct,
+                productState.isPublishing
+                    ? null
+                    : _isEditing
+                        ? saveChanges
+                        : reviewProduct,
           ),
         ],
       ),
@@ -1452,22 +1671,29 @@ class _AddProductScreenState
                   .remove_circle_outline,
             ),
           ),
-          Container(
-            constraints:
-                const BoxConstraints(
-              minWidth: 40,
-            ),
-            alignment:
-                Alignment.center,
-            child:
-                Text(
-              '$quantity',
-              style:
-                  const TextStyle(
-                fontWeight:
-                    FontWeight.bold,
+          SizedBox(
+            width: 76,
+            child: TextField(
+              controller: _stockController,
+              keyboardType: TextInputType.number,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+              ],
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
                 fontSize: 18,
               ),
+              decoration: const InputDecoration(
+                isDense: true,
+                border: OutlineInputBorder(),
+              ),
+              onChanged: (value) {
+                final parsed = int.tryParse(value);
+                if (parsed != null) {
+                  notifier.setStockQuantity(parsed);
+                }
+              },
             ),
           ),
           IconButton(

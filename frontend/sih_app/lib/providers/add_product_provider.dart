@@ -233,6 +233,31 @@ class AddProductNotifier
   }
 
   // ═══════════════════════════════════════════════
+  // LOAD EXISTING PRODUCT FOR EDIT MODE
+  // ═══════════════════════════════════════════════
+
+  void loadExistingProduct(Product product) {
+    state = AddProductState(
+      productId: product.id,
+      images: const [],
+      selectedLanguage: product.language,
+      artisanStory: product.artisanStory,
+      name: product.name,
+      description: product.description,
+      category: product.category,
+      craftTechnique: product.craftTechnique,
+      material: product.material,
+      origin: product.origin,
+      hsnCode: product.hsnCode,
+      price: product.price,
+      stockQuantity: product.stockQuantity,
+      giTagVerified: product.giTagVerified,
+      giCertificateNumber:
+          product.giCertificateNumber,
+    );
+  }
+
+  // ═══════════════════════════════════════════════
   // PRODUCT ID
   // ═══════════════════════════════════════════════
 
@@ -458,7 +483,7 @@ class AddProductNotifier
   }
 
   // ═══════════════════════════════════════════════
-  // STEP 1 — STORY
+  // STORY
   // ═══════════════════════════════════════════════
 
   void setLanguage(String language) {
@@ -474,7 +499,7 @@ class AddProductNotifier
   }
 
   // ═══════════════════════════════════════════════
-  // STEP 2 — PRODUCT DETAILS
+  // PRODUCT DETAILS
   // ═══════════════════════════════════════════════
 
   void setName(String value) {
@@ -694,8 +719,7 @@ class AddProductNotifier
     );
 
     try {
-      final product =
-          Product(
+      final product = Product(
         id: state.productId,
         name: state.name.trim(),
         description:

@@ -4,6 +4,9 @@ class AppUser {
   final String email;
   final String role;
   final String language;
+  final String craft;
+  final String origin;
+  final String bio;
   final String? profileImageUrl;
 
   const AppUser({
@@ -12,17 +15,23 @@ class AppUser {
     required this.email,
     required this.role,
     required this.language,
+    this.craft = '',
+    this.origin = '',
+    this.bio = '',
     this.profileImageUrl,
   });
 
   factory AppUser.fromJson(Map<String, dynamic> json) {
     return AppUser(
       id: json['id']?.toString() ?? '',
-      name: json['name'] ?? '',
-      email: json['email'] ?? '',
-      role: json['role'] ?? '',
-      language: json['language'] ?? 'English',
-      profileImageUrl: json['profileImageUrl'],
+      name: json['name']?.toString() ?? '',
+      email: json['email']?.toString() ?? '',
+      role: json['role']?.toString() ?? '',
+      language: json['language']?.toString() ?? 'English',
+      craft: json['craft']?.toString() ?? '',
+      origin: json['origin']?.toString() ?? '',
+      bio: json['bio']?.toString() ?? '',
+      profileImageUrl: json['profileImageUrl']?.toString(),
     );
   }
 
@@ -33,6 +42,9 @@ class AppUser {
       'email': email,
       'role': role,
       'language': language,
+      'craft': craft,
+      'origin': origin,
+      'bio': bio,
       'profileImageUrl': profileImageUrl,
     };
   }

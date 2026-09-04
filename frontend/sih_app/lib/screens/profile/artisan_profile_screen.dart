@@ -1,16 +1,38 @@
 import 'package:flutter/material.dart';
-import 'edit_profile_screen.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
+import '../../providers/auth_provider.dart';
+import 'edit_profile_screen.dart';
 
-class ArtisanProfileScreen extends StatelessWidget {
+class ArtisanProfileScreen extends ConsumerWidget {
   const ArtisanProfileScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final authState = ref.watch(authProvider);
+    final user = authState.user;
+
+    if (user == null) {
+      return Scaffold(
+        backgroundColor: AppColors.background,
+        appBar: AppBar(
+          title: const Text(
+            'My Profile',
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+        body: const Center(
+          child: Text('Please log in to view your profile.'),
+        ),
+      );
+    }
+
     return Scaffold(
       backgroundColor: AppColors.background,
-
       appBar: AppBar(
         title: const Text(
           'My Profile',
@@ -19,19 +41,13 @@ class ArtisanProfileScreen extends StatelessWidget {
           ),
         ),
       ),
-
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
-
         child: Column(
           children: [
-
-            // PROFILE HEADER
-
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(24),
-
               decoration: BoxDecoration(
                 color: AppColors.surface,
                 borderRadius: BorderRadius.circular(24),
@@ -39,10 +55,8 @@ class ArtisanProfileScreen extends StatelessWidget {
                   color: AppColors.border,
                 ),
               ),
-
               child: Column(
                 children: [
-
                   CircleAvatar(
                     radius: 48,
                     backgroundColor:
@@ -56,9 +70,11 @@ class ArtisanProfileScreen extends StatelessWidget {
 
                   const SizedBox(height: 16),
 
-                  const Text(
-                    'Artisan Name',
-                    style: TextStyle(
+                  Text(
+                    user.name.isEmpty
+                        ? 'Artisan'
+                        : user.name,
+                    style: const TextStyle(
                       fontSize: 22,
                       fontWeight: FontWeight.bold,
                     ),
@@ -66,16 +82,18 @@ class ArtisanProfileScreen extends StatelessWidget {
 
                   const SizedBox(height: 4),
 
-                  const Text(
-                    'Traditional Craft Artisan',
+                  Text(
+                    user.craft.isEmpty
+                        ? 'Traditional Craft Artisan'
+                        : user.craft,
                     style:
                         AppTextStyles.bodySecondary,
                   ),
 
                   const SizedBox(height: 4),
 
-                  const Text(
-                    'artisan@example.com',
+                  Text(
+                    user.email,
                     style:
                         AppTextStyles.bodySecondary,
                   ),
@@ -85,49 +103,46 @@ class ArtisanProfileScreen extends StatelessWidget {
 
             const SizedBox(height: 24),
 
-            // ABOUT
-
             _ProfileSection(
               title: 'About Your Craft',
-              child: const Text(
-                'Share your story, tradition and craftsmanship '
-                'with people who want to discover your work.',
+              child: Text(
+                user.bio.isEmpty
+                    ? 'Tell people about your story, tradition and craftsmanship.'
+                    : user.bio,
                 style: AppTextStyles.bodySecondary,
               ),
             ),
 
             const SizedBox(height: 16),
 
-            // DETAILS
-
             _ProfileSection(
               title: 'Craft Details',
               child: Column(
-                children: const [
+                children: [
                   _ProfileDetail(
                     icon: Icons.location_on_outlined,
                     title: 'Origin',
-                    value: 'Rajasthan',
+                    value: user.origin.isEmpty
+                        ? 'Not added'
+                        : user.origin,
                   ),
-
                   _ProfileDetail(
                     icon: Icons.palette_outlined,
                     title: 'Specialization',
-                    value: 'Traditional Handicrafts',
+                    value: user.craft.isEmpty
+                        ? 'Not added'
+                        : user.craft,
                   ),
-
                   _ProfileDetail(
                     icon: Icons.language,
                     title: 'Language',
-                    value: 'Hindi',
+                    value: user.language,
                   ),
                 ],
               ),
             ),
 
             const SizedBox(height: 16),
-
-            // GI
 
             _ProfileSection(
               title: 'GI Tag',
@@ -137,9 +152,7 @@ class ArtisanProfileScreen extends StatelessWidget {
                     Icons.verified_outlined,
                     color: AppColors.primary,
                   ),
-
                   SizedBox(width: 10),
-
                   Text(
                     'Not Verified',
                     style: TextStyle(
@@ -152,11 +165,8 @@ class ArtisanProfileScreen extends StatelessWidget {
 
             const SizedBox(height: 24),
 
-            // EDIT
-
             SizedBox(
               width: double.infinity,
-
               child: ElevatedButton.icon(
                 onPressed: () {
                   Navigator.push(
@@ -167,21 +177,17 @@ class ArtisanProfileScreen extends StatelessWidget {
                     ),
                   );
                 },
-
                 icon: const Icon(
                   Icons.edit_outlined,
                 ),
-
                 label: const Text(
                   'Edit Profile',
                 ),
-
                 style: ElevatedButton.styleFrom(
                   padding:
                       const EdgeInsets.symmetric(
                     vertical: 16,
                   ),
-
                   shape:
                       RoundedRectangleBorder(
                     borderRadius:
@@ -210,9 +216,7 @@ class _ProfileSection extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-
       padding: const EdgeInsets.all(18),
-
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(18),
@@ -220,19 +224,15 @@ class _ProfileSection extends StatelessWidget {
           color: AppColors.border,
         ),
       ),
-
       child: Column(
         crossAxisAlignment:
             CrossAxisAlignment.start,
-
         children: [
           Text(
             title,
             style: AppTextStyles.sectionTitle,
           ),
-
           const SizedBox(height: 12),
-
           child,
         ],
       ),
@@ -256,30 +256,24 @@ class _ProfileDetail extends StatelessWidget {
     return Padding(
       padding:
           const EdgeInsets.only(bottom: 16),
-
       child: Row(
         children: [
           Icon(
             icon,
             color: AppColors.primary,
           ),
-
           const SizedBox(width: 12),
-
           Expanded(
             child: Column(
               crossAxisAlignment:
                   CrossAxisAlignment.start,
-
               children: [
                 Text(
                   title,
                   style:
                       AppTextStyles.bodySecondary,
                 ),
-
                 const SizedBox(height: 2),
-
                 Text(
                   value,
                   style: const TextStyle(
