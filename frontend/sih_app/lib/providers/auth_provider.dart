@@ -4,13 +4,11 @@ import '../models/user.dart';
 import '../repositories/auth_repository.dart';
 import '../repositories/supabase_auth_repository.dart';
 
-final authRepositoryProvider =
-    Provider<AuthRepository>((ref) {
+final authRepositoryProvider = Provider<AuthRepository>((ref) {
   return SupabaseAuthRepository();
 });
 
-final authProvider =
-    NotifierProvider<AuthNotifier, AuthState>(
+final authProvider = NotifierProvider<AuthNotifier, AuthState>(
   AuthNotifier.new,
 );
 
@@ -41,9 +39,7 @@ class AuthState {
       isAuthenticated:
           isAuthenticated ?? this.isAuthenticated,
       errorMessage:
-          clearError
-              ? null
-              : (errorMessage ?? this.errorMessage),
+          clearError ? null : (errorMessage ?? this.errorMessage),
     );
   }
 }
@@ -51,7 +47,47 @@ class AuthState {
 class AuthNotifier extends Notifier<AuthState> {
   @override
   AuthState build() {
-    return const AuthState();
+    final repository = ref.read(authRepositoryProvider);
+
+    final subscription = repository.authStateChanges.listen(
+      (user) {
+        /*
+         * Supabase authentication is the source of truth.
+         *
+         * Whenever the session changes:
+         *   signed in  → user != null
+         *   signed out → user == null
+         *
+         * Keep Riverpod synchronized with that state.
+         */
+        state = AuthState(
+          user: user,
+          isAuthenticated: user != null,
+          isLoading: false,
+        );
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        state = state.copyWith(
+          isLoading: false,
+          isAuthenticated: false,
+          errorMessage: error.toString(),
+        );
+      },
+    );
+
+    ref.onDispose(subscription.cancel);
+
+    /*
+     * The actual authentication state will be supplied by
+     * Supabase's authStateChanges stream.
+     *
+     * Starting in loading prevents consumers from treating
+     * startup as an authenticated or logged-out state before
+     * Supabase has resolved the session.
+     */
+    return const AuthState(
+      isLoading: true,
+    );
   }
 
   Future<void> checkAuthentication() async {
@@ -61,19 +97,17 @@ class AuthNotifier extends Notifier<AuthState> {
     );
 
     try {
-      final repository =
-          ref.read(authRepositoryProvider);
+      final repository = ref.read(authRepositoryProvider);
 
-      final user =
-          await repository.getCurrentUser();
+      final user = await repository.getCurrentUser();
 
-      state = state.copyWith(
+      state = AuthState(
         user: user,
         isAuthenticated: user != null,
         isLoading: false,
       );
     } catch (error) {
-      state = state.copyWith(
+      state = AuthState(
         isLoading: false,
         isAuthenticated: false,
         errorMessage: error.toString(),
@@ -91,21 +125,25 @@ class AuthNotifier extends Notifier<AuthState> {
     );
 
     try {
-      final repository =
-          ref.read(authRepositoryProvider);
+      final repository = ref.read(authRepositoryProvider);
 
+      /*
+       * Supabase will emit the authentication event after
+       * successful sign-in. The listener above keeps the
+       * provider synchronized.
+       */
       final user = await repository.login(
         email: email,
         password: password,
       );
 
-      state = state.copyWith(
+      state = AuthState(
         user: user,
         isAuthenticated: true,
         isLoading: false,
       );
     } catch (error) {
-      state = state.copyWith(
+      state = AuthState(
         isLoading: false,
         isAuthenticated: false,
         errorMessage: error.toString(),
@@ -126,8 +164,7 @@ class AuthNotifier extends Notifier<AuthState> {
     );
 
     try {
-      final repository =
-          ref.read(authRepositoryProvider);
+      final repository = ref.read(authRepositoryProvider);
 
       await repository.register(
         name: name,
@@ -137,13 +174,18 @@ class AuthNotifier extends Notifier<AuthState> {
         language: language,
       );
 
-      state = state.copyWith(
-        clearUser: true,
-        isAuthenticated: false,
+      /*
+       * Keep the existing behavior:
+       *
+       * Signup does not force an authenticated application state.
+       * Supabase remains the source of truth.
+       */
+      state = const AuthState(
         isLoading: false,
+        isAuthenticated: false,
       );
     } catch (error) {
-      state = state.copyWith(
+      state = AuthState(
         isLoading: false,
         isAuthenticated: false,
         errorMessage: error.toString(),
@@ -164,11 +206,9 @@ class AuthNotifier extends Notifier<AuthState> {
     );
 
     try {
-      final repository =
-          ref.read(authRepositoryProvider);
+      final repository = ref.read(authRepositoryProvider);
 
-      final user =
-          await repository.updateProfile(
+      final user = await repository.updateProfile(
         name: name,
         craft: craft,
         origin: origin,
@@ -176,11 +216,10 @@ class AuthNotifier extends Notifier<AuthState> {
         language: language,
       );
 
-      state = state.copyWith(
+      state = AuthState(
         user: user,
         isAuthenticated: true,
         isLoading: false,
-        clearError: true,
       );
     } catch (error) {
       state = state.copyWith(
@@ -193,11 +232,28 @@ class AuthNotifier extends Notifier<AuthState> {
   }
 
   Future<void> logout() async {
-    final repository =
-        ref.read(authRepositoryProvider);
+    state = state.copyWith(
+      isLoading: true,
+      clearError: true,
+    );
 
-    await repository.logout();
+    try {
+      /*
+       * Supabase signOut() is the actual source of truth.
+       *
+       * authStateChanges will subsequently emit the signed-out
+       * state and synchronize this provider.
+       */
+      await ref.read(authRepositoryProvider).logout();
 
-    state = const AuthState();
+      state = const AuthState();
+    } catch (error) {
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: error.toString(),
+      );
+
+      rethrow;
+    }
   }
 }
