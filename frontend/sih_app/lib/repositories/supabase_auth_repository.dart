@@ -6,6 +6,11 @@ import 'auth_repository.dart';
 class SupabaseAuthRepository implements AuthRepository {
   final SupabaseClient _client = Supabase.instance.client;
 
+  @override
+  Stream<AppUser?> get authStateChanges => _client.auth.onAuthStateChange.map(
+    (event) => event.session == null ? null : _mapUser(event.session!.user),
+  );
+
   AppUser _mapUser(User user) {
     final metadata = user.userMetadata ?? {};
 
@@ -18,8 +23,7 @@ class SupabaseAuthRepository implements AuthRepository {
       craft: metadata['craft']?.toString() ?? '',
       origin: metadata['origin']?.toString() ?? '',
       bio: metadata['bio']?.toString() ?? '',
-      profileImageUrl:
-          metadata['profile_image_url']?.toString(),
+      profileImageUrl: metadata['profile_image_url']?.toString(),
     );
   }
 

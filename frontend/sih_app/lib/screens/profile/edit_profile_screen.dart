@@ -1,8 +1,5 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:image_picker/image_picker.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
@@ -14,18 +11,15 @@ class EditProfileScreen extends ConsumerStatefulWidget {
   const EditProfileScreen({super.key});
 
   @override
-  ConsumerState<EditProfileScreen> createState() =>
-      _EditProfileScreenState();
+  ConsumerState<EditProfileScreen> createState() => _EditProfileScreenState();
 }
 
-class _EditProfileScreenState
-    extends ConsumerState<EditProfileScreen> {
+class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   final _nameController = TextEditingController();
   final _craftController = TextEditingController();
   final _originController = TextEditingController();
   final _bioController = TextEditingController();
 
-  File? _profileImage;
   String _language = 'English';
   bool _initialized = false;
 
@@ -56,95 +50,19 @@ class _EditProfileScreenState
       appBar: AppBar(
         title: const Text(
           'Edit Profile',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-          ),
+          style: TextStyle(fontWeight: FontWeight.bold),
         ),
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(
-          20,
-          10,
-          20,
-          30,
-        ),
+        padding: const EdgeInsets.fromLTRB(20, 10, 20, 30),
         child: Column(
-          crossAxisAlignment:
-              CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Center(
-              child: GestureDetector(
-                onTap: pickProfileImage,
-                child: Stack(
-                  children: [
-                    CircleAvatar(
-                      radius: 52,
-                      backgroundColor:
-                          AppColors.primaryLight,
-                      backgroundImage:
-                          _profileImage != null
-                              ? FileImage(
-                                  _profileImage!,
-                                )
-                              : null,
-                      child: _profileImage == null
-                          ? const Icon(
-                              Icons.person,
-                              size: 52,
-                              color:
-                                  AppColors.primary,
-                            )
-                          : null,
-                    ),
-                    Positioned(
-                      right: 0,
-                      bottom: 0,
-                      child: Container(
-                        padding:
-                            const EdgeInsets.all(8),
-                        decoration:
-                            const BoxDecoration(
-                          color:
-                              AppColors.primary,
-                          shape:
-                              BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.camera_alt_outlined,
-                          size: 18,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+            const Text('Name', style: AppTextStyles.sectionTitle),
 
             const SizedBox(height: 10),
 
-            const Center(
-              child: Text(
-                'Profile photo upload will be connected next.',
-                style:
-                    AppTextStyles.bodySecondary,
-                textAlign: TextAlign.center,
-              ),
-            ),
-
-            const SizedBox(height: 30),
-
-            const Text(
-              'Name',
-              style: AppTextStyles.sectionTitle,
-            ),
-
-            const SizedBox(height: 10),
-
-            AppTextField(
-              controller: _nameController,
-              hint: 'Your name',
-            ),
+            AppTextField(controller: _nameController, hint: 'Your name'),
 
             const SizedBox(height: 22),
 
@@ -162,10 +80,7 @@ class _EditProfileScreenState
 
             const SizedBox(height: 22),
 
-            const Text(
-              'Origin',
-              style: AppTextStyles.sectionTitle,
-            ),
+            const Text('Origin', style: AppTextStyles.sectionTitle),
 
             const SizedBox(height: 10),
 
@@ -176,26 +91,19 @@ class _EditProfileScreenState
 
             const SizedBox(height: 22),
 
-            const Text(
-              'About You',
-              style: AppTextStyles.sectionTitle,
-            ),
+            const Text('About You', style: AppTextStyles.sectionTitle),
 
             const SizedBox(height: 10),
 
             AppTextField(
               controller: _bioController,
-              hint:
-                  'Tell people about yourself and your craft...',
+              hint: 'Tell people about yourself and your craft...',
               maxLines: 6,
             ),
 
             const SizedBox(height: 22),
 
-            const Text(
-              'Preferred Language',
-              style: AppTextStyles.sectionTitle,
-            ),
+            const Text('Preferred Language', style: AppTextStyles.sectionTitle),
 
             const SizedBox(height: 10),
 
@@ -207,8 +115,7 @@ class _EditProfileScreenState
                 filled: true,
                 fillColor: AppColors.surface,
                 border: OutlineInputBorder(
-                  borderRadius:
-                      BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(14),
                 ),
               ),
               items: _languages.map((language) {
@@ -231,13 +138,9 @@ class _EditProfileScreenState
             const SizedBox(height: 30),
 
             AppButton(
-              label: authState.isLoading
-                  ? 'Saving...'
-                  : 'Save Changes',
+              label: authState.isLoading ? 'Saving...' : 'Save Changes',
               icon: Icons.check,
-              onPressed: authState.isLoading
-                  ? null
-                  : saveProfile,
+              onPressed: authState.isLoading ? null : saveProfile,
             ),
           ],
         ),
@@ -254,23 +157,6 @@ class _EditProfileScreenState
     _initialized = true;
   }
 
-  Future<void> pickProfileImage() async {
-    final picker = ImagePicker();
-
-    final image = await picker.pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 80,
-    );
-
-    if (image == null) {
-      return;
-    }
-
-    setState(() {
-      _profileImage = File(image.path);
-    });
-  }
-
   Future<void> saveProfile() async {
     final name = _nameController.text.trim();
     final craft = _craftController.text.trim();
@@ -278,11 +164,8 @@ class _EditProfileScreenState
     final bio = _bioController.text.trim();
 
     if (name.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Name is required.'),
-        ),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Name is required.')));
       return;
     }
 
@@ -302,11 +185,7 @@ class _EditProfileScreenState
       }
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Profile updated successfully!',
-          ),
-        ),
+        const SnackBar(content: Text('Profile updated successfully!')),
       );
 
       Navigator.pop(context);
@@ -316,11 +195,7 @@ class _EditProfileScreenState
       }
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Could not update profile: $error',
-          ),
-        ),
+        SnackBar(content: Text('Could not update profile: $error')),
       );
     }
   }

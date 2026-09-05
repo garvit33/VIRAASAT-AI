@@ -1,23 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
+import '../../models/product.dart';
 import '../../providers/product_provider.dart';
 import '../../widgets/product_card.dart';
-import 'add_product_screen.dart';
 
 class ProductsScreen extends ConsumerStatefulWidget {
   const ProductsScreen({super.key});
 
   @override
-  ConsumerState<ProductsScreen> createState() =>
-      _ProductsScreenState();
+  ConsumerState<ProductsScreen> createState() => _ProductsScreenState();
 }
 
 class _ProductsScreenState extends ConsumerState<ProductsScreen> {
-  final TextEditingController _searchController =
-      TextEditingController();
+  final TextEditingController _searchController = TextEditingController();
 
   String _selectedFilter = 'All';
 
@@ -27,11 +26,8 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
     super.dispose();
   }
 
-  List<dynamic> _filteredProducts(
-    List<dynamic> products,
-  ) {
-    final query =
-        _searchController.text.trim().toLowerCase();
+  List<Product> _filteredProducts(List<Product> products) {
+    final query = _searchController.text.trim().toLowerCase();
 
     return products.where((product) {
       // ------------------------------------------------------------
@@ -74,27 +70,15 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
   // ================================================================
 
   void _openAddProduct() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => const AddProductScreen(),
-      ),
-    );
+    context.push('/artisan/products/add');
   }
 
   // ================================================================
   // OPEN EDIT PRODUCT
   // ================================================================
 
-  void _openEditProduct(dynamic product) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => AddProductScreen(
-          product: product,
-        ),
-      ),
-    );
+  void _openEditProduct(Product product) {
+    context.push('/artisan/products/edit', extra: product);
   }
 
   @override
@@ -113,16 +97,12 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
         ),
         title: const Text(
           'My Craft Catalog',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-          ),
+          style: TextStyle(fontWeight: FontWeight.bold),
         ),
         actions: [
           IconButton(
             onPressed: () {
-              ref
-                  .read(productsProvider.notifier)
-                  .refreshProducts();
+              ref.read(productsProvider.notifier).refreshProducts();
             },
             icon: const Icon(Icons.refresh),
           ),
@@ -132,7 +112,6 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
       // ============================================================
       // ADD PRODUCT FAB
       // ============================================================
-
       floatingActionButton: FloatingActionButton.extended(
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
@@ -144,20 +123,16 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
       // ============================================================
       // BODY
       // ============================================================
-
       body: productsState.when(
         // ----------------------------------------------------------
         // LOADING
         // ----------------------------------------------------------
 
-        loading: () => const Center(
-          child: CircularProgressIndicator(),
-        ),
+        loading: () => const Center(child: CircularProgressIndicator()),
 
         // ----------------------------------------------------------
         // ERROR
         // ----------------------------------------------------------
-
         error: (error, stackTrace) {
           return Center(
             child: Padding(
@@ -165,20 +140,13 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(
-                    Icons.error_outline,
-                    size: 48,
-                    color: Colors.red,
-                  ),
+                  const Icon(Icons.error_outline, size: 48, color: Colors.red),
 
                   const SizedBox(height: 12),
 
                   const Text(
                     'Unable to load products',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                    ),
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                   ),
 
                   const SizedBox(height: 8),
@@ -193,9 +161,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
 
                   ElevatedButton(
                     onPressed: () {
-                      ref
-                          .read(productsProvider.notifier)
-                          .refreshProducts();
+                      ref.read(productsProvider.notifier).refreshProducts();
                     },
                     child: const Text('Retry'),
                   ),
@@ -208,29 +174,19 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
         // ----------------------------------------------------------
         // DATA
         // ----------------------------------------------------------
-
         data: (products) {
           final filtered = _filteredProducts(products);
 
           final publishedCount = products
-              .where(
-                (product) =>
-                    product.status == 'published',
-              )
+              .where((product) => product.status == 'published')
               .length;
 
           final draftCount = products
-              .where(
-                (product) =>
-                    product.status == 'draft',
-              )
+              .where((product) => product.status == 'draft')
               .length;
 
           final outOfStockCount = products
-              .where(
-                (product) =>
-                    product.stockQuantity <= 0,
-              )
+              .where((product) => product.stockQuantity <= 0)
               .length;
 
           return Column(
@@ -241,20 +197,13 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
               // ====================================================
 
               Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  20,
-                  8,
-                  20,
-                  0,
-                ),
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
                 child: Column(
-                  crossAxisAlignment:
-                      CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
                       'Catalogue and Stock Control',
-                      style:
-                          AppTextStyles.bodySecondary,
+                      style: AppTextStyles.bodySecondary,
                     ),
 
                     const SizedBox(height: 18),
@@ -262,36 +211,27 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                     // ==================================================
                     // SEARCH
                     // ==================================================
-
                     TextField(
                       controller: _searchController,
                       onChanged: (_) {
                         setState(() {});
                       },
                       decoration: InputDecoration(
-                        hintText:
-                            'Search craft name, category, or type...',
-                        prefixIcon: const Icon(
-                          Icons.search,
-                        ),
-                        suffixIcon: const Icon(
-                          Icons.mic_none,
-                        ),
+                        hintText: 'Search craft name, category, or type...',
+                        prefixIcon: const Icon(Icons.search),
+                        suffixIcon: const Icon(Icons.mic_none),
                         filled: true,
                         fillColor: AppColors.surface,
                         border: OutlineInputBorder(
-                          borderRadius:
-                              BorderRadius.circular(16),
+                          borderRadius: BorderRadius.circular(16),
                           borderSide: BorderSide.none,
                         ),
                         enabledBorder: OutlineInputBorder(
-                          borderRadius:
-                              BorderRadius.circular(16),
+                          borderRadius: BorderRadius.circular(16),
                           borderSide: BorderSide.none,
                         ),
                         focusedBorder: OutlineInputBorder(
-                          borderRadius:
-                              BorderRadius.circular(16),
+                          borderRadius: BorderRadius.circular(16),
                           borderSide: const BorderSide(
                             color: AppColors.primary,
                           ),
@@ -304,16 +244,13 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                     // ==================================================
                     // FILTERS
                     // ==================================================
-
                     SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
                       child: Row(
                         children: [
                           _FilterChip(
-                            label:
-                                'All (${products.length})',
-                            selected:
-                                _selectedFilter == 'All',
+                            label: 'All (${products.length})',
+                            selected: _selectedFilter == 'All',
                             onTap: () {
                               setState(() {
                                 _selectedFilter = 'All';
@@ -322,24 +259,18 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                           ),
 
                           _FilterChip(
-                            label:
-                                'Published ($publishedCount)',
-                            selected:
-                                _selectedFilter ==
-                                    'Published',
+                            label: 'Published ($publishedCount)',
+                            selected: _selectedFilter == 'Published',
                             onTap: () {
                               setState(() {
-                                _selectedFilter =
-                                    'Published';
+                                _selectedFilter = 'Published';
                               });
                             },
                           ),
 
                           _FilterChip(
-                            label:
-                                'Drafts ($draftCount)',
-                            selected:
-                                _selectedFilter == 'Drafts',
+                            label: 'Drafts ($draftCount)',
+                            selected: _selectedFilter == 'Drafts',
                             onTap: () {
                               setState(() {
                                 _selectedFilter = 'Drafts';
@@ -348,15 +279,11 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                           ),
 
                           _FilterChip(
-                            label:
-                                'Out of Stock ($outOfStockCount)',
-                            selected:
-                                _selectedFilter ==
-                                    'Out of Stock',
+                            label: 'Out of Stock ($outOfStockCount)',
+                            selected: _selectedFilter == 'Out of Stock',
                             onTap: () {
                               setState(() {
-                                _selectedFilter =
-                                    'Out of Stock';
+                                _selectedFilter = 'Out of Stock';
                               });
                             },
                           ),
@@ -369,21 +296,17 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                     // ==================================================
                     // SECTION TITLE
                     // ==================================================
-
                     Row(
-                      mainAxisAlignment:
-                          MainAxisAlignment.spaceBetween,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         const Text(
                           'Your Products',
-                          style:
-                              AppTextStyles.sectionTitle,
+                          style: AppTextStyles.sectionTitle,
                         ),
 
                         Text(
                           '${filtered.length} items',
-                          style:
-                              AppTextStyles.bodySecondary,
+                          style: AppTextStyles.bodySecondary,
                         ),
                       ],
                     ),
@@ -396,31 +319,19 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
               // ====================================================
               // PRODUCT LIST
               // ====================================================
-
               Expanded(
                 child: filtered.isEmpty
                     ? _EmptyProductsState(
-                        hasSearch: _searchController.text
-                            .trim()
-                            .isNotEmpty,
+                        hasSearch: _searchController.text.trim().isNotEmpty,
                         onAddProduct: _openAddProduct,
                       )
                     : ListView.separated(
-                        padding:
-                            const EdgeInsets.fromLTRB(
-                          20,
-                          0,
-                          20,
-                          110,
-                        ),
+                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 110),
                         itemCount: filtered.length,
-                        separatorBuilder:
-                            (context, index) =>
-                                const SizedBox(height: 18),
-                        itemBuilder:
-                            (context, index) {
-                          final product =
-                              filtered[index];
+                        separatorBuilder: (context, index) =>
+                            const SizedBox(height: 18),
+                        itemBuilder: (context, index) {
+                          final product = filtered[index];
 
                           return ProductCard(
                             product: product,
@@ -428,7 +339,6 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                             // ==================================================
                             // EDIT DETAILS
                             // ==================================================
-
                             onEdit: () {
                               _openEditProduct(product);
                             },
@@ -436,9 +346,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                               return ref
                                   .read(productsProvider.notifier)
                                   .updateProduct(
-                                    product.copyWith(
-                                      stockQuantity: quantity,
-                                    ),
+                                    product.copyWith(stockQuantity: quantity),
                                   );
                             },
                           );
@@ -476,19 +384,12 @@ class _FilterChip extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(22),
         child: Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: 17,
-            vertical: 10,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 10),
           decoration: BoxDecoration(
-            color: selected
-                ? AppColors.primary
-                : AppColors.surface,
+            color: selected ? AppColors.primary : AppColors.surface,
             borderRadius: BorderRadius.circular(22),
             border: Border.all(
-              color: selected
-                  ? AppColors.primary
-                  : AppColors.border,
+              color: selected ? AppColors.primary : AppColors.border,
             ),
           ),
           child: Text(
@@ -496,9 +397,7 @@ class _FilterChip extends StatelessWidget {
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
-              color: selected
-                  ? Colors.white
-                  : AppColors.textPrimary,
+              color: selected ? Colors.white : AppColors.textPrimary,
             ),
           ),
         ),
@@ -529,9 +428,7 @@ class _EmptyProductsState extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              hasSearch
-                  ? Icons.search_off
-                  : Icons.inventory_2_outlined,
+              hasSearch ? Icons.search_off : Icons.inventory_2_outlined,
               size: 54,
               color: AppColors.textSecondary,
             ),
@@ -539,13 +436,8 @@ class _EmptyProductsState extends StatelessWidget {
             const SizedBox(height: 14),
 
             Text(
-              hasSearch
-                  ? 'No products found'
-                  : 'No products yet',
-              style: const TextStyle(
-                fontSize: 19,
-                fontWeight: FontWeight.bold,
-              ),
+              hasSearch ? 'No products found' : 'No products yet',
+              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
             ),
 
             const SizedBox(height: 7),

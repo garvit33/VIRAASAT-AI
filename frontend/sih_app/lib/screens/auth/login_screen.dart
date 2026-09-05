@@ -27,18 +27,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Future<void> _login() async {
     if (!_formKey.currentState!.validate()) return;
 
-    await ref.read(authProvider.notifier).login(
+    await ref
+        .read(authProvider.notifier)
+        .login(
           email: _emailController.text.trim(),
           password: _passwordController.text,
         );
 
     if (!mounted) return;
 
-    final authState = ref.read(authProvider);
-
-    if (authState.isAuthenticated) {
-      context.go('/artisan');
-    }
+    // The auth-aware router reacts to Supabase's session event and takes the
+    // user to the authenticated area without stacking duplicate routes.
   }
 
   @override
@@ -55,10 +54,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Icon(
-                    Icons.auto_awesome,
-                    size: 64,
-                  ),
+                  const Icon(Icons.auto_awesome, size: 64),
 
                   const SizedBox(height: 24),
 
@@ -124,9 +120,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       child: Text(
                         authState.errorMessage!,
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Colors.red,
-                        ),
+                        style: const TextStyle(color: Colors.red),
                       ),
                     ),
 
@@ -138,9 +132,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           ? const SizedBox(
                               height: 22,
                               width: 22,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                              ),
+                              child: CircularProgressIndicator(strokeWidth: 2),
                             )
                           : const Text('Login'),
                     ),
@@ -152,9 +144,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     onPressed: () {
                       context.go('/signup');
                     },
-                    child: const Text(
-                      "Don't have an account? Sign up",
-                    ),
+                    child: const Text("Don't have an account? Sign up"),
                   ),
                 ],
               ),

@@ -1,12 +1,11 @@
 import '../models/user.dart';
 
 abstract class AuthRepository {
+  Stream<AppUser?> get authStateChanges;
+
   Future<AppUser?> getCurrentUser();
 
-  Future<AppUser> login({
-    required String email,
-    required String password,
-  });
+  Future<AppUser> login({required String email, required String password});
 
   Future<AppUser> register({
     required String name,
