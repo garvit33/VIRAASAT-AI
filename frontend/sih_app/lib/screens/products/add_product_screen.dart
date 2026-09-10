@@ -95,6 +95,7 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
     if (state.errorMessage != null) {
       _message(state.errorMessage!);
     } else {
+      _sync(state);
       setState(() => _step = 1);
     }
   }
@@ -167,9 +168,13 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
           children: [
             Row(
               children: [
-                _stepIndicator(1, 'Generate', _step == 0),
-                Expanded(child: Divider(color: AppColors.border)),
-                _stepIndicator(2, 'Review', _step == 1),
+                _stepIndicator(1, 'Media', _step == 0),
+                _stepLine(_step > 0),
+                _stepIndicator(2, 'Details', _step == 1),
+                _stepLine(false),
+                _stepIndicator(3, 'Review', false),
+                _stepLine(false),
+                _stepIndicator(4, 'Publish', false),
               ],
             ),
             const SizedBox(height: 24),
@@ -215,7 +220,9 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
   }
 
   Widget _stepIndicator(int number, String label, bool active) {
-    return Column(
+    return SizedBox(
+      width: 54,
+      child: Column(
       children: [
         CircleAvatar(
           radius: 16,
@@ -231,6 +238,17 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
         const SizedBox(height: 4),
         Text(label, style: TextStyle(color: active ? AppColors.primary : AppColors.textSecondary)),
       ],
+      ),
+    );
+  }
+
+  Widget _stepLine(bool active) {
+    return Expanded(
+      child: Container(
+        height: 2,
+        margin: const EdgeInsets.symmetric(horizontal: 6),
+        color: active ? AppColors.primary : AppColors.border,
+      ),
     );
   }
 
@@ -238,7 +256,19 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        const Text('Tell us about your craft', style: AppTextStyles.heading),
+        const SizedBox(height: 6),
+        const Text(
+          'Add a product photo and optionally tell Viraasat AI more about your craft.',
+          style: AppTextStyles.bodySecondary,
+        ),
+        const SizedBox(height: 28),
         const Text('Product Image *', style: AppTextStyles.sectionTitle),
+        const SizedBox(height: 6),
+        const Text(
+          'Add one clear photo of your craft. Your image stays on this device until you save the product.',
+          style: AppTextStyles.bodySecondary,
+        ),
         const SizedBox(height: 10),
         if (state.image != null)
           Stack(
@@ -259,21 +289,46 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
             ],
           )
         else
-          OutlinedButton.icon(onPressed: _pickImage, icon: const Icon(Icons.add_photo_alternate_outlined), label: const Text('Choose one image')),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(28),
+            decoration: BoxDecoration(
+              color: AppColors.primaryLight,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: OutlinedButton.icon(
+              onPressed: _pickImage,
+              icon: const Icon(Icons.add_photo_alternate_outlined),
+              label: const Text('Choose one image'),
+            ),
+          ),
         if (state.image != null) ...[
           const SizedBox(height: 8),
           TextButton.icon(onPressed: _pickImage, icon: const Icon(Icons.refresh), label: const Text('Replace image')),
         ],
-        const SizedBox(height: 20),
+        const SizedBox(height: 30),
         const Text('Product Hint', style: AppTextStyles.sectionTitle),
         const SizedBox(height: 8),
+        const Text(
+          'Optional. Tell AI anything important about the craft, material, story or style.',
+          style: AppTextStyles.bodySecondary,
+        ),
+        const SizedBox(height: 10),
         AppTextField(
           controller: _hintController,
           hint: 'Optional details about the craft, material, or story',
           maxLines: 4,
           onChanged: ref.read(addProductProvider.notifier).setArtisanStory,
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 30),
+        const Text('Voice Description', style: AppTextStyles.sectionTitle),
+        const SizedBox(height: 8),
+        const Text(
+          'Optional. Speak naturally in your own language about the product.',
+          style: AppTextStyles.bodySecondary,
+        ),
+        const SizedBox(height: 12),
         VoiceInputWidget(
           language: state.selectedLanguage,
           languages: _languages,
@@ -299,6 +354,13 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        const Text('Review your generated listing', style: AppTextStyles.heading),
+        const SizedBox(height: 6),
+        const Text(
+          'Edit any suggestion before saving your product as a draft.',
+          style: AppTextStyles.bodySecondary,
+        ),
+        const SizedBox(height: 24),
         if (state.aiConfidence != null || state.aiWarnings.isNotEmpty)
           Card(
             child: ListTile(
