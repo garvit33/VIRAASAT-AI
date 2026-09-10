@@ -5,9 +5,4 @@ abstract class StorageRepository {
     required File file,
     required String productId,
   });
-
-  Future<String> uploadAudio({
-    required File file,
-    required String productId,
-  });
-}
+} 

@@ -10,6 +10,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../models/product.dart';
 import '../../providers/add_product_provider.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../widgets/ai_generate_button.dart';
 import '../../widgets/app_button.dart';
@@ -20,39 +21,26 @@ import '../../widgets/voice_input_widget.dart';
 class AddProductScreen extends ConsumerStatefulWidget {
   final Product? product;
 
-  const AddProductScreen({
-    super.key,
-    this.product,
-  });
+  const AddProductScreen({super.key, this.product});
 
   bool get isEditing => product != null;
 
   @override
-  ConsumerState<AddProductScreen> createState() =>
-      _AddProductScreenState();
+  ConsumerState<AddProductScreen> createState() => _AddProductScreenState();
 }
 
-class _AddProductScreenState
-    extends ConsumerState<AddProductScreen> {
+class _AddProductScreenState extends ConsumerState<AddProductScreen> {
   int _currentStep = 0;
 
   final _nameController = TextEditingController();
-  final _descriptionController =
-      TextEditingController();
-  final _originController =
-      TextEditingController();
-  final _materialController =
-      TextEditingController();
-  final _techniqueController =
-      TextEditingController();
-  final _categoryController =
-      TextEditingController();
-  final _priceController =
-      TextEditingController();
-  final _hsnController =
-      TextEditingController();
-  final _giCertificateController =
-      TextEditingController();
+  final _descriptionController = TextEditingController();
+  final _originController = TextEditingController();
+  final _materialController = TextEditingController();
+  final _techniqueController = TextEditingController();
+  final _categoryController = TextEditingController();
+  final _priceController = TextEditingController();
+  final _hsnController = TextEditingController();
+  final _giCertificateController = TextEditingController();
   final _stockController = TextEditingController();
 
   final _priceFocusNode = FocusNode();
@@ -68,8 +56,7 @@ class _AddProductScreenState
     'Rajasthani',
   ];
 
-  bool get _isEditing =>
-      widget.product != null;
+  bool get _isEditing => widget.product != null;
 
   // ═══════════════════════════════════════════════
   // INIT
@@ -79,21 +66,15 @@ class _AddProductScreenState
   void initState() {
     super.initState();
 
-    WidgetsBinding.instance
-        .addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) {
         return;
       }
 
-      if (_isEditing &&
-          widget.product != null) {
+      if (_isEditing && widget.product != null) {
         ref
-            .read(
-              addProductProvider.notifier,
-            )
-            .loadExistingProduct(
-              widget.product!,
-            );
+            .read(addProductProvider.notifier)
+            .loadExistingProduct(widget.product!);
 
         setState(() {
           _currentStep = 1;
@@ -109,13 +90,10 @@ class _AddProductScreenState
   // ═══════════════════════════════════════════════
 
   Future<void> pickImage() async {
-    final productState =
-        ref.read(addProductProvider);
+    final productState = ref.read(addProductProvider);
 
     if (productState.images.length >= 5) {
-      _showMessage(
-        'You can add up to 5 photos.',
-      );
+      _showMessage('You can add up to 5 photos.');
       return;
     }
 
@@ -130,19 +108,18 @@ class _AddProductScreenState
       return;
     }
 
-    final notifier =
-        ref.read(addProductProvider.notifier);
+    final notifier = ref.read(addProductProvider.notifier);
 
-    notifier.addImage(
-      File(image.path),
-    );
+    final file = File(image.path);
 
-    final updatedState =
-        ref.read(addProductProvider);
+    notifier.addImage(file);
 
-    final index =
-        updatedState.images.length - 1;
+    final updatedState = ref.read(addProductProvider);
 
+    final index = updatedState.images.length - 1;
+
+    // Product image is still uploaded to Supabase
+    // for normal product persistence.
     await notifier.uploadImage(index);
   }
 
@@ -150,20 +127,15 @@ class _AddProductScreenState
   // IMAGE PROCESSING
   // ═══════════════════════════════════════════════
 
-  Future<void> enhanceImage(
-    int index,
-  ) async {
-    final notifier =
-        ref.read(addProductProvider.notifier);
+  Future<void> enhanceImage(int index) async {
+    final notifier = ref.read(addProductProvider.notifier);
 
     notifier.setImageProcessing(
       index,
       ImageProcessingStatus.processing,
     );
 
-    await Future.delayed(
-      const Duration(seconds: 2),
-    );
+    await Future.delayed(const Duration(seconds: 2));
 
     if (!mounted) {
       return;
@@ -180,42 +152,54 @@ class _AddProductScreenState
   // ═══════════════════════════════════════════════
 
   Future<void> autoFillDetails() async {
-    final state =
-        ref.read(addProductProvider);
+    final state = ref.read(addProductProvider);
 
-    final notifier =
-        ref.read(addProductProvider.notifier);
+    // Image is required for AI generation.
+    if (state.images.isEmpty) {
+      _showMessage('Please add at least one product photo first.');
+      return;
+    }
 
-    if (state.images.isEmpty &&
-        state.audioStoragePath == null &&
-        state.artisanStory.trim().isEmpty) {
+    final image = state.images.first.original;
+
+    if (!await image.exists()) {
       _showMessage(
-        'Add a photo or tell us about your craft first.',
+        'The selected product image is no longer available.',
       );
       return;
     }
 
-    notifier.setAutoFilling(true);
+    final artisanName = ref.read(authProvider).user?.name ?? '';
 
-    try {
-      await Future.delayed(
-        const Duration(seconds: 2),
-      );
-
-      if (!mounted) {
-        return;
-      }
-
-      _showMessage(
-        'AI analysis completed. Review the details.',
-      );
-
-      setState(() {
-        _currentStep = 1;
-      });
-    } finally {
-      notifier.setAutoFilling(false);
+    if (artisanName.trim().isEmpty) {
+      _showMessage('Please complete your artisan profile first.');
+      return;
     }
+
+    await ref
+        .read(addProductProvider.notifier)
+        .generateCatalogListing(
+          artisanName: artisanName,
+        );
+
+    if (!mounted) {
+      return;
+    }
+
+    final updatedState = ref.read(addProductProvider);
+
+    if (updatedState.errorMessage != null) {
+      _showMessage(updatedState.errorMessage!);
+      return;
+    }
+
+    _showMessage(
+      'AI suggestions are ready. Review the details.',
+    );
+
+    setState(() {
+      _currentStep = 1;
+    });
   }
 
   // ═══════════════════════════════════════════════
@@ -229,14 +213,11 @@ class _AddProductScreenState
         .trim();
 
     if (story.isEmpty) {
-      _showMessage(
-        'Tell us about your craft first.',
-      );
+      _showMessage('Tell us about your craft first.');
       return;
     }
 
-    final notifier =
-        ref.read(addProductProvider.notifier);
+    final notifier = ref.read(addProductProvider.notifier);
 
     notifier.setGeneratingDescription(true);
 
@@ -262,8 +243,7 @@ class _AddProductScreenState
   // ═══════════════════════════════════════════════
 
   Future<void> detectCategory() async {
-    final notifier =
-        ref.read(addProductProvider.notifier);
+    final notifier = ref.read(addProductProvider.notifier);
 
     notifier.setDetectingCategory(true);
 
@@ -289,8 +269,7 @@ class _AddProductScreenState
   // ═══════════════════════════════════════════════
 
   Future<void> detectCraftTechnique() async {
-    final notifier =
-        ref.read(addProductProvider.notifier);
+    final notifier = ref.read(addProductProvider.notifier);
 
     notifier.setExtractingTechnique(true);
 
@@ -316,8 +295,7 @@ class _AddProductScreenState
   // ═══════════════════════════════════════════════
 
   Future<void> suggestPrice() async {
-    final notifier =
-        ref.read(addProductProvider.notifier);
+    final notifier = ref.read(addProductProvider.notifier);
 
     notifier.setSuggestingPrice(true);
 
@@ -343,14 +321,12 @@ class _AddProductScreenState
   // ═══════════════════════════════════════════════
 
   void goToDetails() {
-    final state =
-        ref.read(addProductProvider);
+    final state = ref.read(addProductProvider);
 
-    if (state.images.isEmpty &&
-        state.audioStoragePath == null &&
-        state.artisanStory.trim().isEmpty) {
+    // Product image is required.
+    if (state.images.isEmpty) {
       _showMessage(
-        'Add a photo or voice story before continuing.',
+        'Please add at least one product photo.',
       );
       return;
     }
@@ -376,22 +352,19 @@ class _AddProductScreenState
   // ═══════════════════════════════════════════════
 
   void reviewProduct() {
-    final priceText =
-        _priceController.text.trim();
+    final priceText = _priceController.text.trim();
 
-    final parsedPrice =
-        double.tryParse(priceText);
+    final parsedPrice = double.tryParse(priceText);
 
     ref
         .read(addProductProvider.notifier)
         .setPrice(parsedPrice);
 
-    final state =
-        ref.read(addProductProvider);
+    final state = ref.read(addProductProvider);
 
     if (state.productId == null) {
       _showMessage(
-        'Please add a photo or voice story first.',
+        'Please add a product photo first.',
       );
       return;
     }
@@ -403,8 +376,7 @@ class _AddProductScreenState
       return;
     }
 
-    if (state.price == null ||
-        state.price! <= 0) {
+    if (state.price == null || state.price! <= 0) {
       _showMessage(
         'Please enter a valid product price.',
       );
@@ -419,10 +391,8 @@ class _AddProductScreenState
     }
 
     if (state.images.isNotEmpty) {
-      final hasUploadedImage =
-          state.images.any(
-        (image) =>
-            image.storagePath != null,
+      final hasUploadedImage = state.images.any(
+        (image) => image.storagePath != null,
       );
 
       if (!hasUploadedImage) {
@@ -443,8 +413,7 @@ class _AddProductScreenState
   // ═══════════════════════════════════════════════
 
   Future<void> saveChanges() async {
-    final existingProduct =
-        widget.product;
+    final existingProduct = widget.product;
 
     if (existingProduct == null ||
         existingProduct.id == null) {
@@ -454,18 +423,15 @@ class _AddProductScreenState
       return;
     }
 
-    final priceText =
-        _priceController.text.trim();
+    final priceText = _priceController.text.trim();
 
-    final parsedPrice =
-        double.tryParse(priceText);
+    final parsedPrice = double.tryParse(priceText);
 
     ref
         .read(addProductProvider.notifier)
         .setPrice(parsedPrice);
 
-    final state =
-        ref.read(addProductProvider);
+    final state = ref.read(addProductProvider);
 
     if (state.name.trim().isEmpty) {
       _showMessage(
@@ -474,8 +440,7 @@ class _AddProductScreenState
       return;
     }
 
-    if (state.price == null ||
-        state.price! <= 0) {
+    if (state.price == null || state.price! <= 0) {
       _showMessage(
         'Please enter a valid product price.',
       );
@@ -492,57 +457,36 @@ class _AddProductScreenState
     final updatedProduct = Product(
       id: existingProduct.id,
       name: state.name.trim(),
-      description:
-          state.description.trim(),
-      artisanStory:
-          state.artisanStory.trim(),
-      origin:
-          state.origin.trim(),
-      material:
-          state.material.trim(),
-      craftTechnique:
-          state.craftTechnique.trim(),
-      category:
-          state.category.trim(),
-      language:
-          state.selectedLanguage,
-      price:
-          state.price!,
-      stockQuantity:
-          state.stockQuantity,
-      hsnCode:
-          state.hsnCode.trim(),
-      giTagVerified:
-          state.giTagVerified,
+      description: state.description.trim(),
+      artisanStory: state.artisanStory.trim(),
+      origin: state.origin.trim(),
+      material: state.material.trim(),
+      craftTechnique: state.craftTechnique.trim(),
+      category: state.category.trim(),
+      language: state.selectedLanguage,
+      price: state.price!,
+      stockQuantity: state.stockQuantity,
+      hsnCode: state.hsnCode.trim(),
+      giTagVerified: state.giTagVerified,
       giCertificateNumber:
           state.giCertificateNumber.trim(),
 
-      // IMPORTANT:
-      // Existing Supabase storage paths
-      // are preserved during edit.
-      imageUrls:
-          existingProduct.imageUrls,
+      // Preserve existing Supabase image paths.
+      imageUrls: existingProduct.imageUrls,
 
       // Preserve current status.
-      status:
-          existingProduct.status,
+      status: existingProduct.status,
     );
 
     final notifier =
-        ref.read(
-      addProductProvider.notifier,
-    );
+        ref.read(addProductProvider.notifier);
 
     notifier.setPublishing(true);
 
     try {
       await ref
-          .read(
-            productsProvider.notifier,
-          )
-          .updateProduct(
-            updatedProduct,
-          );
+          .read(productsProvider.notifier)
+          .updateProduct(updatedProduct);
 
       if (!mounted) {
         return;
@@ -572,9 +516,7 @@ class _AddProductScreenState
   // MESSAGE
   // ═══════════════════════════════════════════════
 
-  void _showMessage(
-    String message,
-  ) {
+  void _showMessage(String message) {
     if (!mounted) {
       return;
     }
@@ -592,9 +534,7 @@ class _AddProductScreenState
   // CONTROLLER SYNC
   // ═══════════════════════════════════════════════
 
-  void _syncControllers(
-    AddProductState state,
-  ) {
+  void _syncControllers(AddProductState state) {
     if (_nameController.text != state.name) {
       _nameController.text = state.name;
     }
@@ -605,16 +545,12 @@ class _AddProductScreenState
           state.description;
     }
 
-    if (_originController.text !=
-        state.origin) {
-      _originController.text =
-          state.origin;
+    if (_originController.text != state.origin) {
+      _originController.text = state.origin;
     }
 
-    if (_materialController.text !=
-        state.material) {
-      _materialController.text =
-          state.material;
+    if (_materialController.text != state.material) {
+      _materialController.text = state.material;
     }
 
     if (_techniqueController.text !=
@@ -623,10 +559,8 @@ class _AddProductScreenState
           state.craftTechnique;
     }
 
-    if (_categoryController.text !=
-        state.category) {
-      _categoryController.text =
-          state.category;
+    if (_categoryController.text != state.category) {
+      _categoryController.text = state.category;
     }
 
     if (!_priceFocusNode.hasFocus) {
@@ -634,22 +568,17 @@ class _AddProductScreenState
 
       final priceText = price == null
           ? ''
-          : price ==
-                  price.truncateToDouble()
+          : price == price.truncateToDouble()
               ? price.toInt().toString()
               : price.toString();
 
-      if (_priceController.text !=
-          priceText) {
-        _priceController.text =
-            priceText;
+      if (_priceController.text != priceText) {
+        _priceController.text = priceText;
       }
     }
 
-    if (_hsnController.text !=
-        state.hsnCode) {
-      _hsnController.text =
-          state.hsnCode;
+    if (_hsnController.text != state.hsnCode) {
+      _hsnController.text = state.hsnCode;
     }
 
     if (_giCertificateController.text !=
@@ -658,10 +587,50 @@ class _AddProductScreenState
           state.giCertificateNumber;
     }
 
-    final stockText = state.stockQuantity.toString();
+    final stockText =
+        state.stockQuantity.toString();
+
     if (_stockController.text != stockText) {
       _stockController.text = stockText;
     }
+  }
+
+  // ═══════════════════════════════════════════════
+  // AI FEEDBACK
+  // ═══════════════════════════════════════════════
+
+  Widget _buildAiFeedback(
+    AddProductState state,
+  ) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.primaryLight,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment:
+            CrossAxisAlignment.start,
+        children: [
+          if (state.aiConfidence != null)
+            Text(
+              'AI confidence: '
+              '${(state.aiConfidence! * 100).toStringAsFixed(0)}%',
+              style: const TextStyle(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ...state.aiWarnings.map(
+            (warning) => Padding(
+              padding:
+                  const EdgeInsets.only(top: 4),
+              child: Text('• $warning'),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   // ═══════════════════════════════════════════════
@@ -680,6 +649,7 @@ class _AddProductScreenState
     _hsnController.dispose();
     _giCertificateController.dispose();
     _stockController.dispose();
+
     _priceFocusNode.dispose();
 
     super.dispose();
@@ -697,8 +667,7 @@ class _AddProductScreenState
     _syncControllers(productState);
 
     return Scaffold(
-      backgroundColor:
-          AppColors.background,
+      backgroundColor: AppColors.background,
       appBar: AppBar(
         title: Text(
           _isEditing
@@ -716,16 +685,10 @@ class _AddProductScreenState
             Expanded(
               child: AnimatedSwitcher(
                 duration:
-                    const Duration(
-                  milliseconds: 250,
-                ),
+                    const Duration(milliseconds: 250),
                 child: _currentStep == 0
-                    ? _buildStepOne(
-                        productState,
-                      )
-                    : _buildStepTwo(
-                        productState,
-                      ),
+                    ? _buildStepOne(productState)
+                    : _buildStepTwo(productState),
               ),
             ),
           ],
@@ -740,28 +703,21 @@ class _AddProductScreenState
 
   Widget _buildStepIndicator() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        16,
-        16,
-        16,
-        8,
-      ),
+      padding:
+          const EdgeInsets.fromLTRB(16, 16, 16, 8),
       child: Row(
         children: [
           _buildStepCircle(
             number: 1,
             title: 'Media',
             active:
-                !_isEditing &&
-                _currentStep == 0,
+                !_isEditing && _currentStep == 0,
             completed:
-                !_isEditing &&
-                _currentStep > 0,
+                !_isEditing && _currentStep > 0,
           ),
           _buildStepLine(
             active:
-                !_isEditing &&
-                _currentStep > 0,
+                !_isEditing && _currentStep > 0,
           ),
           _buildStepCircle(
             number: 2,
@@ -769,18 +725,14 @@ class _AddProductScreenState
             active: _currentStep == 1,
             completed: false,
           ),
-          _buildStepLine(
-            active: false,
-          ),
+          _buildStepLine(active: false),
           _buildStepCircle(
             number: 3,
             title: 'Review',
             active: false,
             completed: false,
           ),
-          _buildStepLine(
-            active: false,
-          ),
+          _buildStepLine(active: false),
           _buildStepCircle(
             number: 4,
             title: 'Publish',
@@ -799,9 +751,7 @@ class _AddProductScreenState
       child: Container(
         height: 2,
         margin:
-            const EdgeInsets.symmetric(
-          horizontal: 6,
-        ),
+            const EdgeInsets.symmetric(horizontal: 6),
         color: active
             ? AppColors.primary
             : AppColors.border,
@@ -821,8 +771,7 @@ class _AddProductScreenState
     return SizedBox(
       width: 54,
       child: Column(
-        mainAxisSize:
-            MainAxisSize.min,
+        mainAxisSize: MainAxisSize.min,
         children: [
           Container(
             width: 32,
@@ -838,8 +787,7 @@ class _AddProductScreenState
                     : AppColors.border,
               ),
             ),
-            alignment:
-                Alignment.center,
+            alignment: Alignment.center,
             child: completed
                 ? const Icon(
                     Icons.check,
@@ -864,8 +812,7 @@ class _AddProductScreenState
             maxLines: 1,
             overflow:
                 TextOverflow.ellipsis,
-            textAlign:
-                TextAlign.center,
+            textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 10,
               fontWeight: active
@@ -882,175 +829,186 @@ class _AddProductScreenState
   }
 
   // ═══════════════════════════════════════════════
-  // STEP 1
+  // STEP 1 — MEDIA + AI INPUT
   // ═══════════════════════════════════════════════
 
   Widget _buildStepOne(
     AddProductState productState,
   ) {
     return SingleChildScrollView(
-      key: const ValueKey(
-        'step-one',
-      ),
+      key: const ValueKey('step-one'),
       padding:
-          const EdgeInsets.fromLTRB(
-        20,
-        12,
-        20,
-        30,
-      ),
+          const EdgeInsets.fromLTRB(20, 12, 20, 30),
       child: Column(
         crossAxisAlignment:
             CrossAxisAlignment.start,
         children: [
           const Text(
             'Tell us about your craft',
-            style:
-                AppTextStyles.heading,
+            style: AppTextStyles.heading,
           ),
           const SizedBox(height: 6),
           const Text(
-            'Share photos and your story. '
-            'Viraasat AI will help fill the details.',
-            style:
-                AppTextStyles.bodySecondary,
+            'Add a product photo and optionally '
+            'tell Viraasat AI more about your craft.',
+            style: AppTextStyles.bodySecondary,
           ),
+
           const SizedBox(height: 28),
+
+          // ─────────────────────────────────────
+          // PRODUCT IMAGE
+          // ─────────────────────────────────────
+
           const Text(
             'Product Photos',
-            style:
-                AppTextStyles.sectionTitle,
+            style: AppTextStyles.sectionTitle,
           ),
+
           const SizedBox(height: 6),
+
           const Text(
-            'Add up to 5 clear photos of your craft.',
-            style:
-                AppTextStyles.bodySecondary,
+            'At least one clear photo is required. '
+            'You can add up to 5 photos.',
+            style: AppTextStyles.bodySecondary,
           ),
+
           const SizedBox(height: 12),
+
           ImageUploadWidget(
-            images:
-                productState.images,
-            onAddImage:
-                pickImage,
-            onRemoveImage:
-                (index) {
+            images: productState.images,
+            onAddImage: pickImage,
+            onRemoveImage: (index) {
               ref
-                  .read(
-                    addProductProvider
-                        .notifier,
-                  )
+                  .read(addProductProvider.notifier)
                   .removeImage(index);
             },
-            onEnhanceImage:
-                (index) {
-              enhanceImage(index);
-            },
-            onUseOriginal:
-                (index) {
+            onUseOriginal: (index) {
               ref
-                  .read(
-                    addProductProvider
-                        .notifier,
-                  )
-                  .useOriginalImage(
-                    index,
-                  );
+                  .read(addProductProvider.notifier)
+                  .useOriginalImage(index);
             },
-            onUseEnhanced:
-                (index) {
+            onUseEnhanced: (index) {
               ref
-                  .read(
-                    addProductProvider
-                        .notifier,
-                  )
-                  .useEnhancedImage(
-                    index,
-                  );
+                  .read(addProductProvider.notifier)
+                  .useEnhancedImage(index);
             },
           ),
-          const SizedBox(height: 30),
-          const Text(
-            'Craft Audio Story',
-            style:
-                AppTextStyles.sectionTitle,
-          ),
-          const SizedBox(height: 6),
-          const Text(
-            'Speak naturally in your own language. '
-            'Your voice helps AI understand your craft.',
-            style:
-                AppTextStyles.bodySecondary,
-          ),
-          const SizedBox(height: 12),
-          VoiceInputWidget(
-            language:
-                productState
-                    .selectedLanguage,
-            languages:
-                languages,
-            inputText:
-                productState
-                    .artisanStory,
-            onLanguageChanged:
-                (value) {
-              ref
-                  .read(
-                    addProductProvider
-                        .notifier,
-                  )
-                  .setLanguage(
-                    value,
-                  );
-            },
-            onTextChanged:
-                (value) {
-              ref
-                  .read(
-                    addProductProvider
-                        .notifier,
-                  )
-                  .setArtisanStory(
-                    value,
-                  );
-            },
-            onAudioRecorded:
-                (file) async {
-              final path =
-                  await ref
-                      .read(
-                        addProductProvider
-                            .notifier,
-                      )
-                      .uploadAudio(
-                        file,
-                      );
 
-              if (path != null &&
-                  mounted) {
+          const SizedBox(height: 30),
+
+          // ─────────────────────────────────────
+          // PRODUCT HINT
+          // ─────────────────────────────────────
+
+          const Text(
+            'Product Hint',
+            style: AppTextStyles.sectionTitle,
+          ),
+
+          const SizedBox(height: 6),
+
+          const Text(
+            'Optional. Tell AI anything important '
+            'about the craft, material, story or style.',
+            style: AppTextStyles.bodySecondary,
+          ),
+
+          const SizedBox(height: 12),
+
+          AppTextField(
+            controller: TextEditingController(
+              text: productState.artisanStory,
+            ),
+            hint:
+                'e.g. This is a handwoven Banarasi silk saree...',
+            maxLines: 5,
+            onChanged: (value) {
+              ref
+                  .read(addProductProvider.notifier)
+                  .setArtisanStory(value);
+            },
+          ),
+
+          const SizedBox(height: 30),
+
+          // ─────────────────────────────────────
+          // VOICE STORY
+          // ─────────────────────────────────────
+
+          const Text(
+            'Voice Description',
+            style: AppTextStyles.sectionTitle,
+          ),
+
+          const SizedBox(height: 6),
+
+          const Text(
+            'Optional. Record your description in '
+            'your preferred language.',
+            style: AppTextStyles.bodySecondary,
+          ),
+
+          const SizedBox(height: 12),
+
+          VoiceInputWidget(
+            language: productState.selectedLanguage,
+            languages: languages,
+            onLanguageChanged: (value) {
+              ref
+                  .read(addProductProvider.notifier)
+                  .setLanguage(value);
+            },
+            onAudioRecorded: (file) async {
+              if (!await file.exists()) {
+                if (mounted) {
+                  _showMessage(
+                    'Voice recording is no longer available.',
+                  );
+                }
+                return;
+              }
+
+              final fileSize = await file.length();
+
+              if (fileSize <= 0) {
+                if (mounted) {
+                  _showMessage(
+                    'The voice recording is empty.',
+                  );
+                }
+                return;
+              }
+
+              // IMPORTANT:
+              // Keep audio locally for AI generation.
+              // Do NOT upload it to Supabase.
+              ref
+                  .read(addProductProvider.notifier)
+                  .setAudioFile(file);
+
+              if (mounted) {
                 _showMessage(
-                  'Voice recording uploaded',
+                  'Voice description added.',
                 );
               }
             },
           ),
+
           const SizedBox(height: 30),
+
+          // ─────────────────────────────────────
+          // AI GENERATION
+          // ─────────────────────────────────────
+
           Container(
-            padding:
-                const EdgeInsets.all(
-              18,
-            ),
-            decoration:
-                BoxDecoration(
-              color:
-                  AppColors.surface,
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
               borderRadius:
-                  BorderRadius.circular(
-                18,
-              ),
+                  BorderRadius.circular(18),
               border: Border.all(
-                color:
-                    AppColors.border,
+                color: AppColors.border,
               ),
             ),
             child: Column(
@@ -1076,40 +1034,40 @@ class _AddProductScreenState
                     ),
                   ],
                 ),
+
                 const SizedBox(height: 8),
+
                 const Text(
-                  'AI will use your photos and story '
-                  'to suggest the product details.',
+                  'AI will analyze your product photo '
+                  'and use your optional hint or voice '
+                  'description to suggest the listing details.',
                   style:
                       AppTextStyles.bodySecondary,
                 ),
+
                 const SizedBox(height: 16),
+
                 AppButton(
-                  label:
-                      productState.isAutoFilling
-                          ? 'Analyzing...'
-                          : 'Auto-Fill Details with Viraasat AI',
-                  icon:
-                      Icons.auto_awesome,
+                  label: productState.isAutoFilling
+                      ? 'Analyzing...'
+                      : 'Auto-Fill Details with Viraasat AI',
+                  icon: Icons.auto_awesome,
                   onPressed:
-                      productState
-                              .isAutoFilling
+                      productState.isAutoFilling
                           ? null
                           : autoFillDetails,
                 ),
               ],
             ),
           ),
+
           const SizedBox(height: 24),
+
           SizedBox(
-            width:
-                double.infinity,
-            child:
-                OutlinedButton(
-              onPressed:
-                  goToDetails,
-              child:
-                  const Text(
+            width: double.infinity,
+            child: OutlinedButton(
+              onPressed: goToDetails,
+              child: const Text(
                 'Continue to Details',
               ),
             ),
@@ -1127,16 +1085,9 @@ class _AddProductScreenState
     AddProductState productState,
   ) {
     return SingleChildScrollView(
-      key: const ValueKey(
-        'step-two',
-      ),
+      key: const ValueKey('step-two'),
       padding:
-          const EdgeInsets.fromLTRB(
-        20,
-        12,
-        20,
-        30,
-      ),
+          const EdgeInsets.fromLTRB(20, 12, 20, 30),
       child: Column(
         crossAxisAlignment:
             CrossAxisAlignment.start,
@@ -1145,40 +1096,45 @@ class _AddProductScreenState
             _isEditing
                 ? 'Edit your product'
                 : 'Review your product',
-            style:
-                AppTextStyles.heading,
+            style: AppTextStyles.heading,
           ),
+
           const SizedBox(height: 6),
+
           Text(
             _isEditing
                 ? 'Update the product details below.'
                 : 'Check and edit the details before reviewing your listing.',
-            style:
-                AppTextStyles.bodySecondary,
+            style: AppTextStyles.bodySecondary,
           ),
+
           const SizedBox(height: 28),
+
+          if (productState.aiConfidence != null ||
+              productState.aiWarnings.isNotEmpty) ...[
+            _buildAiFeedback(productState),
+            const SizedBox(height: 20),
+          ],
+
           const Text(
             'Product Title',
-            style:
-                AppTextStyles.sectionTitle,
+            style: AppTextStyles.sectionTitle,
           ),
+
           const SizedBox(height: 10),
+
           AppTextField(
-            controller:
-                _nameController,
-            hint:
-                'What is this craft called?',
-            onChanged:
-                (value) {
+            controller: _nameController,
+            hint: 'What is this craft called?',
+            onChanged: (value) {
               ref
-                  .read(
-                    addProductProvider
-                        .notifier,
-                  )
+                  .read(addProductProvider.notifier)
                   .setName(value);
             },
           ),
+
           const SizedBox(height: 25),
+
           Row(
             mainAxisAlignment:
                 MainAxisAlignment.spaceBetween,
@@ -1199,56 +1155,51 @@ class _AddProductScreenState
               ),
             ],
           ),
+
           const SizedBox(height: 6),
+
           const Text(
             'AI can turn the artisan story into a polished description.',
-            style:
-                AppTextStyles.bodySecondary,
+            style: AppTextStyles.bodySecondary,
           ),
+
           const SizedBox(height: 10),
+
           AppTextField(
             controller:
                 _descriptionController,
             hint:
                 'Your product description...',
             maxLines: 6,
-            onChanged:
-                (value) {
+            onChanged: (value) {
               ref
-                  .read(
-                    addProductProvider
-                        .notifier,
-                  )
-                  .setDescription(
-                    value,
-                  );
+                  .read(addProductProvider.notifier)
+                  .setDescription(value);
             },
           ),
+
           const SizedBox(height: 25),
+
           const Text(
             'Primary Material',
-            style:
-                AppTextStyles.sectionTitle,
+            style: AppTextStyles.sectionTitle,
           ),
+
           const SizedBox(height: 10),
+
           AppTextField(
-            controller:
-                _materialController,
+            controller: _materialController,
             hint:
                 'What material is it made from?',
-            onChanged:
-                (value) {
+            onChanged: (value) {
               ref
-                  .read(
-                    addProductProvider
-                        .notifier,
-                  )
-                  .setMaterial(
-                    value,
-                  );
+                  .read(addProductProvider.notifier)
+                  .setMaterial(value);
             },
           ),
+
           const SizedBox(height: 25),
+
           Row(
             mainAxisAlignment:
                 MainAxisAlignment.spaceBetween,
@@ -1264,13 +1215,11 @@ class _AddProductScreenState
                             .isExtractingTechnique
                         ? null
                         : detectCraftTechnique,
-                icon:
-                    const Icon(
+                icon: const Icon(
                   Icons.auto_awesome,
                   size: 18,
                 ),
-                label:
-                    Text(
+                label: Text(
                   productState
                           .isExtractingTechnique
                       ? 'Detecting...'
@@ -1279,25 +1228,23 @@ class _AddProductScreenState
               ),
             ],
           ),
+
           const SizedBox(height: 10),
+
           AppTextField(
             controller:
                 _techniqueController,
             hint:
                 'e.g. Hand painting, weaving...',
-            onChanged:
-                (value) {
+            onChanged: (value) {
               ref
-                  .read(
-                    addProductProvider
-                        .notifier,
-                  )
-                  .setCraftTechnique(
-                    value,
-                  );
+                  .read(addProductProvider.notifier)
+                  .setCraftTechnique(value);
             },
           ),
+
           const SizedBox(height: 25),
+
           Row(
             mainAxisAlignment:
                 MainAxisAlignment.spaceBetween,
@@ -1313,13 +1260,11 @@ class _AddProductScreenState
                             .isDetectingCategory
                         ? null
                         : detectCategory,
-                icon:
-                    const Icon(
+                icon: const Icon(
                   Icons.auto_awesome,
                   size: 18,
                 ),
-                label:
-                    Text(
+                label: Text(
                   productState
                           .isDetectingCategory
                       ? 'Detecting...'
@@ -1328,81 +1273,70 @@ class _AddProductScreenState
               ),
             ],
           ),
+
           const SizedBox(height: 10),
+
           AppTextField(
-            controller:
-                _categoryController,
+            controller: _categoryController,
             hint:
                 'AI will automatically fill this',
-            onChanged:
-                (value) {
+            onChanged: (value) {
               ref
-                  .read(
-                    addProductProvider
-                        .notifier,
-                  )
-                  .setCategory(
-                    value,
-                  );
+                  .read(addProductProvider.notifier)
+                  .setCategory(value);
             },
           ),
+
           const SizedBox(height: 25),
+
           const Text(
             'Origin',
-            style:
-                AppTextStyles.sectionTitle,
+            style: AppTextStyles.sectionTitle,
           ),
+
           const SizedBox(height: 10),
+
           AppTextField(
-            controller:
-                _originController,
+            controller: _originController,
             hint:
                 'Where is this craft from?',
-            onChanged:
-                (value) {
+            onChanged: (value) {
               ref
-                  .read(
-                    addProductProvider
-                        .notifier,
-                  )
-                  .setOrigin(
-                    value,
-                  );
+                  .read(addProductProvider.notifier)
+                  .setOrigin(value);
             },
           ),
+
           const SizedBox(height: 25),
+
           const Text(
             'HSN Tax Code',
-            style:
-                AppTextStyles.sectionTitle,
+            style: AppTextStyles.sectionTitle,
           ),
+
           const SizedBox(height: 6),
+
           const Text(
             'Enter the applicable HSN code.',
-            style:
-                AppTextStyles.bodySecondary,
+            style: AppTextStyles.bodySecondary,
           ),
+
           const SizedBox(height: 10),
+
           AppTextField(
-            controller:
-                _hsnController,
-            hint:
-                'e.g. 6913',
+            controller: _hsnController,
+            hint: 'e.g. 6913',
             keyboardType:
                 TextInputType.number,
-            onChanged:
-                (value) {
+            onChanged: (value) {
               ref
-                  .read(
-                    addProductProvider
-                        .notifier,
-                  )
-                  .setHsnCode(
-                    value,
-                  );
+                  .read(addProductProvider.notifier)
+                  .setHsnCode(value);
             },
           ),
+
           const SizedBox(height: 25),
+
           Row(
             mainAxisAlignment:
                 MainAxisAlignment.spaceBetween,
@@ -1418,13 +1352,11 @@ class _AddProductScreenState
                             .isSuggestingPrice
                         ? null
                         : suggestPrice,
-                icon:
-                    const Icon(
+                icon: const Icon(
                   Icons.auto_awesome,
                   size: 18,
                 ),
-                label:
-                    Text(
+                label: Text(
                   productState
                           .isSuggestingPrice
                       ? 'Suggesting...'
@@ -1433,14 +1365,13 @@ class _AddProductScreenState
               ),
             ],
           ),
+
           const SizedBox(height: 10),
+
           AppTextField(
-            controller:
-                _priceController,
-            focusNode:
-                _priceFocusNode,
-            hint:
-                'Enter price in ₹',
+            controller: _priceController,
+            focusNode: _priceFocusNode,
+            hint: 'Enter price in ₹',
             keyboardType:
                 const TextInputType.numberWithOptions(
               decimal: true,
@@ -1448,8 +1379,7 @@ class _AddProductScreenState
             inputFormatters: [
               TextInputFormatter.withFunction(
                 (oldValue, newValue) {
-                  final text =
-                      newValue.text;
+                  final text = newValue.text;
 
                   if (text.isEmpty ||
                       RegExp(
@@ -1462,21 +1392,16 @@ class _AddProductScreenState
                 },
               ),
             ],
-            onChanged:
-                (value) {
+            onChanged: (value) {
               final price =
                   double.tryParse(value);
 
               ref
-                  .read(
-                    addProductProvider
-                        .notifier,
-                  )
-                  .setPrice(
-                    price,
-                  );
+                  .read(addProductProvider.notifier)
+                  .setPrice(price);
             },
           ),
+
           if (productState
                   .suggestedPriceRange !=
               null) ...[
@@ -1488,82 +1413,74 @@ class _AddProductScreenState
                   AppTextStyles.bodySecondary,
             ),
           ],
+
           const SizedBox(height: 25),
+
           const Text(
             'Available Stock',
             style:
                 AppTextStyles.sectionTitle,
           ),
+
           const SizedBox(height: 10),
+
           _buildStockSelector(
             productState.stockQuantity,
           ),
+
           const SizedBox(height: 25),
+
           const Text(
             'GI Tag',
             style:
                 AppTextStyles.sectionTitle,
           ),
+
           const SizedBox(height: 10),
+
           Container(
-            decoration:
-                BoxDecoration(
-              color:
-                  AppColors.surface,
+            decoration: BoxDecoration(
+              color: AppColors.surface,
               borderRadius:
-                  BorderRadius.circular(
-                16,
-              ),
+                  BorderRadius.circular(16),
               border: Border.all(
-                color:
-                    AppColors.border,
+                color: AppColors.border,
               ),
             ),
-            child:
-                SwitchListTile(
-              title:
-                  const Text(
+            child: SwitchListTile(
+              title: const Text(
                 'GI Tag Verified',
               ),
-              subtitle:
-                  Text(
-                productState
-                        .giTagVerified
+              subtitle: Text(
+                productState.giTagVerified
                     ? 'This product has a verified GI tag.'
                     : 'No GI tag verification.',
               ),
               value:
-                  productState
-                      .giTagVerified,
+                  productState.giTagVerified,
               activeThumbColor:
                   AppColors.primary,
-              onChanged:
-                  (value) {
+              onChanged: (value) {
                 ref
                     .read(
-                      addProductProvider
-                          .notifier,
+                      addProductProvider.notifier,
                     )
-                    .setGiTagVerified(
-                      value,
-                    );
+                    .setGiTagVerified(value);
               },
             ),
           ),
-          if (productState
-              .giTagVerified) ...[
+
+          if (productState.giTagVerified) ...[
             const SizedBox(height: 15),
             AppTextField(
               controller:
                   _giCertificateController,
               hint:
                   'GI certificate number',
-              onChanged:
-                  (value) {
+              onChanged: (value) {
                 ref
                     .read(
-                      addProductProvider
-                          .notifier,
+                      addProductProvider.notifier,
                     )
                     .setGiCertificateNumber(
                       value,
@@ -1571,23 +1488,20 @@ class _AddProductScreenState
               },
             ),
           ],
+
           const SizedBox(height: 30),
 
           if (!_isEditing) ...[
             SizedBox(
-              width:
-                  double.infinity,
-              child:
-                  OutlinedButton.icon(
+              width: double.infinity,
+              child: OutlinedButton.icon(
                 onPressed:
                     goBackToMedia,
-                icon:
-                    const Icon(
+                icon: const Icon(
                   Icons.arrow_back,
                 ),
-                label:
-                    const Text(
-                  'Back to Photos & Story',
+                label: const Text(
+                  'Back to Photos & AI Input',
                 ),
               ),
             ),
@@ -1595,16 +1509,14 @@ class _AddProductScreenState
           ],
 
           AppButton(
-            label:
-                _isEditing
-                    ? productState.isPublishing
-                        ? 'Saving...'
-                        : 'Save Changes'
-                    : 'Review Product',
-            icon:
-                _isEditing
-                    ? Icons.save_outlined
-                    : Icons.rate_review_outlined,
+            label: _isEditing
+                ? productState.isPublishing
+                    ? 'Saving...'
+                    : 'Save Changes'
+                : 'Review Product',
+            icon: _isEditing
+                ? Icons.save_outlined
+                : Icons.rate_review_outlined,
             onPressed:
                 productState.isPublishing
                     ? null
@@ -1625,9 +1537,7 @@ class _AddProductScreenState
     int quantity,
   ) {
     final notifier =
-        ref.read(
-      addProductProvider.notifier,
-    );
+        ref.read(addProductProvider.notifier);
 
     return Container(
       padding:
@@ -1635,17 +1545,12 @@ class _AddProductScreenState
         horizontal: 16,
         vertical: 12,
       ),
-      decoration:
-          BoxDecoration(
-        color:
-            AppColors.surface,
+      decoration: BoxDecoration(
+        color: AppColors.surface,
         borderRadius:
-            BorderRadius.circular(
-          16,
-        ),
+            BorderRadius.circular(16),
         border: Border.all(
-          color:
-              AppColors.border,
+          color: AppColors.border,
         ),
       ),
       child: Row(
@@ -1659,51 +1564,59 @@ class _AddProductScreenState
               ),
             ),
           ),
+
           IconButton(
-            onPressed:
-                quantity > 0
-                    ? notifier
-                        .decreaseStock
-                    : null,
-            icon:
-                const Icon(
-              Icons
-                  .remove_circle_outline,
+            onPressed: quantity > 0
+                ? notifier.decreaseStock
+                : null,
+            icon: const Icon(
+              Icons.remove_circle_outline,
             ),
           ),
+
           SizedBox(
             width: 76,
             child: TextField(
-              controller: _stockController,
-              keyboardType: TextInputType.number,
+              controller:
+                  _stockController,
+              keyboardType:
+                  TextInputType.number,
               inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
+                FilteringTextInputFormatter
+                    .digitsOnly,
               ],
-              textAlign: TextAlign.center,
+              textAlign:
+                  TextAlign.center,
               style: const TextStyle(
-                fontWeight: FontWeight.bold,
+                fontWeight:
+                    FontWeight.bold,
                 fontSize: 18,
               ),
-              decoration: const InputDecoration(
+              decoration:
+                  const InputDecoration(
                 isDense: true,
-                border: OutlineInputBorder(),
+                border:
+                    OutlineInputBorder(),
               ),
               onChanged: (value) {
-                final parsed = int.tryParse(value);
+                final parsed =
+                    int.tryParse(value);
+
                 if (parsed != null) {
-                  notifier.setStockQuantity(parsed);
+                  notifier
+                      .setStockQuantity(
+                    parsed,
+                  );
                 }
               },
             ),
           ),
+
           IconButton(
             onPressed:
-                notifier
-                    .increaseStock,
-            icon:
-                const Icon(
-              Icons
-                  .add_circle_outline,
+                notifier.increaseStock,
+            icon: const Icon(
+              Icons.add_circle_outline,
             ),
           ),
         ],

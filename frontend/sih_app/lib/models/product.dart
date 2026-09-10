@@ -1,162 +1,186 @@
 class Product {
   final String? id;
-  final String name;
-  final String description;
-  final String artisanStory;
+  final String? artisanId;
 
-  final String origin;
-  final String material;
+  final String craftTitle;
+  final String craftStory;
+  final String? localDescription;
+
+  final String primaryMaterial;
+  final List<String> secondaryMaterials;
   final String craftTechnique;
   final String category;
-  final String language;
 
-  final double price;
-  final int stockQuantity;
+  final double priceInr;
+  final int availableStock;
 
-  final String hsnCode;
+  final String? artisanLocation;
+  final List<String> tags;
 
-  final bool giTagVerified;
-  final String giCertificateNumber;
+  final String? transcript;
+  final String? translatedInput;
 
-  final List<String> imageUrls;
+  final String? aiProvider;
+  final double? aiConfidence;
+  final List<String> aiWarnings;
 
+  final String? imageUrl;
   final String status;
 
   const Product({
     this.id,
-    required this.name,
-    required this.description,
-    required this.artisanStory,
-    required this.origin,
-    required this.material,
+    this.artisanId,
+    required this.craftTitle,
+    required this.craftStory,
+    this.localDescription,
+    required this.primaryMaterial,
+    this.secondaryMaterials = const [],
     required this.craftTechnique,
     required this.category,
-    required this.language,
-    required this.price,
-    required this.stockQuantity,
-    required this.hsnCode,
-    required this.giTagVerified,
-    required this.giCertificateNumber,
-    required this.imageUrls,
+    required this.priceInr,
+    required this.availableStock,
+    this.artisanLocation,
+    this.tags = const [],
+    this.transcript,
+    this.translatedInput,
+    this.aiProvider,
+    this.aiConfidence,
+    this.aiWarnings = const [],
+    this.imageUrl,
     this.status = 'draft',
   });
 
   factory Product.fromJson(Map<String, dynamic> json) {
     return Product(
       id: json['id']?.toString(),
+      artisanId: json['artisan_id']?.toString(),
 
-      name: json['name']?.toString() ?? '',
+      craftTitle: json['craft_title']?.toString() ?? '',
+      craftStory: json['craft_story']?.toString() ?? '',
+      localDescription: json['local_description']?.toString(),
 
-      description:
-          json['description']?.toString() ?? '',
+      primaryMaterial: json['primary_material']?.toString() ?? '',
+      secondaryMaterials: _strings(json['secondary_materials']),
+      craftTechnique: json['craft_technique']?.toString() ?? '',
+      category: json['category']?.toString() ?? '',
 
-      artisanStory:
-          json['artisan_story']?.toString() ?? '',
+      priceInr: (json['price_inr'] as num?)?.toDouble() ?? 0,
+      availableStock: (json['available_stock'] as num?)?.toInt() ?? 0,
 
-      origin:
-          json['origin']?.toString() ?? '',
+      artisanLocation: json['artisan_location']?.toString(),
+      tags: _strings(json['tags']),
 
-      material:
-          json['material']?.toString() ?? '',
+      transcript: json['transcript']?.toString(),
+      translatedInput: json['translated_input']?.toString(),
 
-      craftTechnique:
-          json['craft_technique']?.toString() ?? '',
+      aiProvider: json['ai_provider']?.toString(),
+      aiConfidence: (json['ai_confidence'] as num?)?.toDouble(),
+      aiWarnings: _strings(json['ai_warnings']),
 
-      category:
-          json['category']?.toString() ?? '',
-
-      language:
-          json['language']?.toString() ?? 'Hindi',
-
-      price:
-          (json['price'] as num?)?.toDouble() ?? 0,
-
-      stockQuantity:
-          (json['stock_quantity'] as num?)?.toInt() ?? 0,
-
-      hsnCode:
-          json['hsn_code']?.toString() ?? '',
-
-      giTagVerified:
-          json['gi_tag_verified'] as bool? ?? false,
-
-      giCertificateNumber:
-          json['gi_certificate_number']?.toString() ?? '',
-
-      imageUrls:
-          List<String>.from(
-        json['image_urls'] ?? const [],
-      ),
-
-      status:
-          json['status']?.toString() ?? 'draft',
+      imageUrl: json['image_url']?.toString(),
+      status: json['status']?.toString() ?? 'draft',
     );
   }
 
   Map<String, dynamic> toJson() {
     return {
       if (id != null) 'id': id,
+      if (artisanId != null) 'artisan_id': artisanId,
 
-      'name': name,
-      'description': description,
-      'artisan_story': artisanStory,
+      'craft_title': craftTitle,
+      'craft_story': craftStory,
+      'local_description': localDescription,
 
-      'origin': origin,
-      'material': material,
+      'primary_material': primaryMaterial,
+      'secondary_materials': secondaryMaterials,
       'craft_technique': craftTechnique,
       'category': category,
-      'language': language,
 
-      'price': price,
-      'stock_quantity': stockQuantity,
+      'price_inr': priceInr,
+      'available_stock': availableStock,
 
-      'hsn_code': hsnCode,
+      'artisan_location': artisanLocation,
+      'tags': tags,
 
-      'gi_tag_verified': giTagVerified,
-      'gi_certificate_number': giCertificateNumber,
+      'transcript': transcript,
+      'translated_input': translatedInput,
 
-      'image_urls': imageUrls,
+      'ai_provider': aiProvider,
+      'ai_confidence': aiConfidence,
+      'ai_warnings': aiWarnings,
 
+      'image_url': imageUrl,
       'status': status,
     };
   }
 
   Product copyWith({
     String? id,
-    String? name,
-    String? description,
-    String? artisanStory,
-    String? origin,
-    String? material,
+    String? artisanId,
+    String? craftTitle,
+    String? craftStory,
+    String? localDescription,
+    String? primaryMaterial,
+    List<String>? secondaryMaterials,
     String? craftTechnique,
     String? category,
-    String? language,
-    double? price,
-    int? stockQuantity,
-    String? hsnCode,
-    bool? giTagVerified,
-    String? giCertificateNumber,
-    List<String>? imageUrls,
+    double? priceInr,
+    int? availableStock,
+    String? artisanLocation,
+    List<String>? tags,
+    String? transcript,
+    String? translatedInput,
+    String? aiProvider,
+    double? aiConfidence,
+    List<String>? aiWarnings,
+    String? imageUrl,
     String? status,
   }) {
     return Product(
       id: id ?? this.id,
-      name: name ?? this.name,
-      description: description ?? this.description,
-      artisanStory: artisanStory ?? this.artisanStory,
-      origin: origin ?? this.origin,
-      material: material ?? this.material,
+      artisanId: artisanId ?? this.artisanId,
+
+      craftTitle: craftTitle ?? this.craftTitle,
+      craftStory: craftStory ?? this.craftStory,
+      localDescription: localDescription ?? this.localDescription,
+
+      primaryMaterial: primaryMaterial ?? this.primaryMaterial,
+      secondaryMaterials:
+          secondaryMaterials ?? this.secondaryMaterials,
       craftTechnique: craftTechnique ?? this.craftTechnique,
       category: category ?? this.category,
-      language: language ?? this.language,
-      price: price ?? this.price,
-      stockQuantity: stockQuantity ?? this.stockQuantity,
-      hsnCode: hsnCode ?? this.hsnCode,
-      giTagVerified: giTagVerified ?? this.giTagVerified,
-      giCertificateNumber:
-          giCertificateNumber ?? this.giCertificateNumber,
-      imageUrls: imageUrls ?? this.imageUrls,
+
+      priceInr: priceInr ?? this.priceInr,
+      availableStock:
+          availableStock ?? this.availableStock,
+
+      artisanLocation:
+          artisanLocation ?? this.artisanLocation,
+      tags: tags ?? this.tags,
+
+      transcript: transcript ?? this.transcript,
+      translatedInput:
+          translatedInput ?? this.translatedInput,
+
+      aiProvider: aiProvider ?? this.aiProvider,
+      aiConfidence:
+          aiConfidence ?? this.aiConfidence,
+      aiWarnings:
+          aiWarnings ?? this.aiWarnings,
+
+      imageUrl: imageUrl ?? this.imageUrl,
       status: status ?? this.status,
     );
+  }
+
+  static List<String> _strings(Object? value) {
+    if (value is! List) {
+      return const [];
+    }
+
+    return value
+        .map((item) => item.toString())
+        .where((item) => item.trim().isNotEmpty)
+        .toList();
   }
 }

@@ -2,53 +2,37 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:sih_app/core/utils/product_id_generator.dart';
-
+import '../models/generated_listing.dart';
 import '../models/product.dart';
+import '../repositories/ai_catalog_repository.dart';
 import '../providers/product_provider.dart';
 import '../providers/storage_provider.dart';
-
-enum ImageProcessingStatus {
-  local,
-  processing,
-  completed,
-  error,
-}
-
-enum ProductImageSource {
-  original,
-  enhanced,
-}
-
+import 'package:sih_app/core/utils/product_id_generator.dart';
+/// The image selected by the artisan.
+///
+/// For the MVP we intentionally keep only one image.
+/// The original local file is sent directly to the AI API.
+/// It is uploaded to Supabase Storage only when the product
+/// is finally saved.
 class ProductImage {
   final File original;
   final String? storagePath;
-  final String? processedUrl;
-  final ImageProcessingStatus status;
-  final ProductImageSource selectedSource;
 
   const ProductImage({
     required this.original,
     this.storagePath,
-    this.processedUrl,
-    this.status = ImageProcessingStatus.local,
-    this.selectedSource = ProductImageSource.original,
   });
 
   ProductImage copyWith({
     File? original,
     String? storagePath,
-    String? processedUrl,
-    ImageProcessingStatus? status,
-    ProductImageSource? selectedSource,
+    bool clearStoragePath = false,
   }) {
     return ProductImage(
       original: original ?? this.original,
-      storagePath: storagePath ?? this.storagePath,
-      processedUrl: processedUrl ?? this.processedUrl,
-      status: status ?? this.status,
-      selectedSource:
-          selectedSource ?? this.selectedSource,
+      storagePath: clearStoragePath
+          ? null
+          : storagePath ?? this.storagePath,
     );
   }
 }
@@ -56,47 +40,50 @@ class ProductImage {
 class AddProductState {
   final String? productId;
 
-  final List<ProductImage> images;
+  final ProductImage? image;
 
-  final String? audioStoragePath;
+  /// Voice remains local.
+  /// It is sent directly to the AI backend and is never
+  /// uploaded to Supabase Storage for this MVP.
+  final File? audioFile;
   final String? audioDuration;
 
+  /// Language used for the AI request.
   final String selectedLanguage;
+
+  /// Optional seller hint / description before AI generation.
   final String artisanStory;
 
+  // AI generated / editable product fields.
   final String name;
   final String description;
   final String category;
   final String craftTechnique;
   final String material;
+  final List<String> secondaryMaterials;
   final String origin;
-
-  final String hsnCode;
-
   final double? price;
   final int stockQuantity;
+  final List<String> tags;
 
-  final bool giTagVerified;
-  final String giCertificateNumber;
-
-  final bool isGeneratingDescription;
-  final bool isSuggestingPrice;
-  final bool isDetectingCategory;
-  final bool isExtractingTechnique;
-  final bool isAutoFilling;
-
-  final String? suggestedPrice;
+  // AI metadata.
+  final String? localDescription;
+  final String? transcript;
+  final String? translatedInput;
+  final String? aiProvider;
+  final double? aiConfidence;
+  final List<String> aiWarnings;
   final String? suggestedPriceRange;
 
-  final bool isListening;
+  final bool isAutoFilling;
   final bool isPublishing;
 
   final String? errorMessage;
 
   const AddProductState({
     this.productId,
-    this.images = const [],
-    this.audioStoragePath,
+    this.image,
+    this.audioFile,
     this.audioDuration,
     this.selectedLanguage = 'Hindi',
     this.artisanStory = '',
@@ -105,28 +92,27 @@ class AddProductState {
     this.category = '',
     this.craftTechnique = '',
     this.material = '',
+    this.secondaryMaterials = const [],
     this.origin = '',
-    this.hsnCode = '',
     this.price,
-    this.stockQuantity = 0,
-    this.giTagVerified = false,
-    this.giCertificateNumber = '',
-    this.isGeneratingDescription = false,
-    this.isSuggestingPrice = false,
-    this.isDetectingCategory = false,
-    this.isExtractingTechnique = false,
-    this.isAutoFilling = false,
-    this.suggestedPrice,
+    this.stockQuantity = 1,
+    this.tags = const [],
+    this.localDescription,
+    this.transcript,
+    this.translatedInput,
+    this.aiProvider,
+    this.aiConfidence,
+    this.aiWarnings = const [],
     this.suggestedPriceRange,
-    this.isListening = false,
+    this.isAutoFilling = false,
     this.isPublishing = false,
     this.errorMessage,
   });
 
   AddProductState copyWith({
     String? productId,
-    List<ProductImage>? images,
-    String? audioStoragePath,
+    ProductImage? image,
+    File? audioFile,
     String? audioDuration,
     String? selectedLanguage,
     String? artisanStory,
@@ -135,92 +121,106 @@ class AddProductState {
     String? category,
     String? craftTechnique,
     String? material,
+    List<String>? secondaryMaterials,
     String? origin,
-    String? hsnCode,
     double? price,
     int? stockQuantity,
-    bool? giTagVerified,
-    String? giCertificateNumber,
-    bool? isGeneratingDescription,
-    bool? isSuggestingPrice,
-    bool? isDetectingCategory,
-    bool? isExtractingTechnique,
-    bool? isAutoFilling,
-    String? suggestedPrice,
+    List<String>? tags,
+    String? localDescription,
+    String? transcript,
+    String? translatedInput,
+    String? aiProvider,
+    double? aiConfidence,
+    List<String>? aiWarnings,
     String? suggestedPriceRange,
-    bool? isListening,
+    bool? isAutoFilling,
     bool? isPublishing,
     String? errorMessage,
-    bool clearError = false,
-    bool clearSuggestedPrice = false,
+    bool clearImage = false,
+    bool clearAudioFile = false,
+    bool clearAudioDuration = false,
+    bool clearLocalDescription = false,
+    bool clearTranscript = false,
+    bool clearTranslatedInput = false,
+    bool clearAiProvider = false,
+    bool clearAiConfidence = false,
     bool clearSuggestedPriceRange = false,
+    bool clearError = false,
   }) {
     return AddProductState(
       productId: productId ?? this.productId,
-      images: images ?? this.images,
-      audioStoragePath:
-          audioStoragePath ?? this.audioStoragePath,
-      audioDuration:
-          audioDuration ?? this.audioDuration,
+
+      image: clearImage ? null : image ?? this.image,
+
+      audioFile: clearAudioFile
+          ? null
+          : audioFile ?? this.audioFile,
+
+      audioDuration: clearAudioDuration
+          ? null
+          : audioDuration ?? this.audioDuration,
+
       selectedLanguage:
           selectedLanguage ?? this.selectedLanguage,
+
       artisanStory:
           artisanStory ?? this.artisanStory,
+
       name: name ?? this.name,
-      description:
-          description ?? this.description,
-      category:
-          category ?? this.category,
+      description: description ?? this.description,
+      category: category ?? this.category,
       craftTechnique:
           craftTechnique ?? this.craftTechnique,
-      material:
-          material ?? this.material,
-      origin:
-          origin ?? this.origin,
-      hsnCode:
-          hsnCode ?? this.hsnCode,
-      price:
-          price ?? this.price,
+      material: material ?? this.material,
+
+      secondaryMaterials:
+          secondaryMaterials ?? this.secondaryMaterials,
+
+      origin: origin ?? this.origin,
+      price: price ?? this.price,
       stockQuantity:
           stockQuantity ?? this.stockQuantity,
-      giTagVerified:
-          giTagVerified ?? this.giTagVerified,
-      giCertificateNumber:
-          giCertificateNumber ?? this.giCertificateNumber,
-      isGeneratingDescription:
-          isGeneratingDescription ??
-              this.isGeneratingDescription,
-      isSuggestingPrice:
-          isSuggestingPrice ??
-              this.isSuggestingPrice,
-      isDetectingCategory:
-          isDetectingCategory ??
-              this.isDetectingCategory,
-      isExtractingTechnique:
-          isExtractingTechnique ??
-              this.isExtractingTechnique,
-      isAutoFilling:
-          isAutoFilling ??
-              this.isAutoFilling,
-      suggestedPrice:
-          clearSuggestedPrice
-              ? null
-              : suggestedPrice ??
-                  this.suggestedPrice,
+
+      tags: tags ?? this.tags,
+
+      localDescription: clearLocalDescription
+          ? null
+          : localDescription ?? this.localDescription,
+
+      transcript: clearTranscript
+          ? null
+          : transcript ?? this.transcript,
+
+      translatedInput: clearTranslatedInput
+          ? null
+          : translatedInput ?? this.translatedInput,
+
+      aiProvider: clearAiProvider
+          ? null
+          : aiProvider ?? this.aiProvider,
+
+      aiConfidence: clearAiConfidence
+          ? null
+          : aiConfidence ?? this.aiConfidence,
+
+      aiWarnings:
+          aiWarnings ?? this.aiWarnings,
+
       suggestedPriceRange:
           clearSuggestedPriceRange
               ? null
               : suggestedPriceRange ??
                   this.suggestedPriceRange,
-      isListening:
-          isListening ?? this.isListening,
+
+      isAutoFilling:
+          isAutoFilling ?? this.isAutoFilling,
+
       isPublishing:
           isPublishing ?? this.isPublishing,
-      errorMessage:
-          clearError
-              ? null
-              : errorMessage ??
-                  this.errorMessage,
+
+      errorMessage: clearError
+          ? null
+          : errorMessage ?? this.errorMessage,
     );
   }
 }
@@ -232,241 +232,173 @@ class AddProductNotifier
     return const AddProductState();
   }
 
-  // ═══════════════════════════════════════════════
-  // LOAD EXISTING PRODUCT FOR EDIT MODE
-  // ═══════════════════════════════════════════════
+  // =========================================================
+  // EXISTING PRODUCT
+  // =========================================================
 
   void loadExistingProduct(Product product) {
     state = AddProductState(
       productId: product.id,
-      images: const [],
-      selectedLanguage: product.language,
-      artisanStory: product.artisanStory,
-      name: product.name,
-      description: product.description,
+      selectedLanguage:
+          product.localDescription != null
+              ? product.localDescription!.isNotEmpty
+                  ? 'Hindi'
+                  : 'Hindi'
+              : 'Hindi',
+
+      name: product.craftTitle,
+      description: product.craftStory,
       category: product.category,
-      craftTechnique: product.craftTechnique,
-      material: product.material,
-      origin: product.origin,
-      hsnCode: product.hsnCode,
-      price: product.price,
-      stockQuantity: product.stockQuantity,
-      giTagVerified: product.giTagVerified,
-      giCertificateNumber:
-          product.giCertificateNumber,
+      craftTechnique:
+          product.craftTechnique,
+      material: product.primaryMaterial,
+      secondaryMaterials:
+          product.secondaryMaterials,
+      origin:
+          product.artisanLocation ?? '',
+      price: product.priceInr,
+      stockQuantity:
+          product.availableStock,
+      tags: product.tags,
+      localDescription:
+          product.localDescription,
+      transcript:
+          product.transcript,
+      translatedInput:
+          product.translatedInput,
+      aiProvider:
+          product.aiProvider,
+      aiConfidence:
+          product.aiConfidence,
+      aiWarnings:
+          product.aiWarnings,
     );
   }
 
-  // ═══════════════════════════════════════════════
+  // =========================================================
   // PRODUCT ID
-  // ═══════════════════════════════════════════════
+  // =========================================================
 
   void ensureProductId() {
-    if (state.productId != null) {
+    if (state.productId != null &&
+        state.productId!.isNotEmpty) {
       return;
     }
 
-    state = state.copyWith(
-      productId: ProductIdGenerator.generate(),
-    );
+    // The database generates UUIDs.
+    // We don't need to manufacture a product ID just
+    // to select/upload the image anymore.
+    //
+    // The final product creation flow will create the
+    // product first and then upload the image using the
+    // returned product ID.
   }
 
-  // ═══════════════════════════════════════════════
-  // IMAGES
-  // ═══════════════════════════════════════════════
+  // =========================================================
+  // IMAGE
+  // =========================================================
 
   void addImage(File image) {
-    if (state.images.length >= 5) {
-      setError('You can add up to 5 photos.');
-      return;
-    }
-
-    ensureProductId();
-
     state = state.copyWith(
-      images: [
-        ...state.images,
-        ProductImage(original: image),
-      ],
+      image: ProductImage(original: image),
       clearError: true,
     );
   }
 
-  void removeImage(int index) {
-    final images =
-        List<ProductImage>.from(state.images);
-
-    if (index < 0 ||
-        index >= images.length) {
-      return;
-    }
-
-    images.removeAt(index);
-
+  void replaceImage(File image) {
     state = state.copyWith(
-      images: images,
+      image: ProductImage(original: image),
+      clearError: true,
     );
   }
 
-  Future<void> uploadImage(int index) async {
-    ensureProductId();
-
-    final images =
-        List<ProductImage>.from(state.images);
-
-    if (index < 0 ||
-        index >= images.length) {
-      return;
-    }
-
-    try {
-      state = state.copyWith(
-        clearError: true,
-      );
-
-      final image = images[index];
-
-      final repository =
-          ref.read(storageRepositoryProvider);
-
-      final storagePath =
-          await repository.uploadProductImage(
-        file: image.original,
-        productId: state.productId!,
-      );
-
-      images[index] = image.copyWith(
-        storagePath: storagePath,
-      );
-
-      state = state.copyWith(
-        images: images,
-      );
-    } catch (error) {
-      setError(error.toString());
-    }
-  }
-
-  // ═══════════════════════════════════════════════
-  // IMAGE PROCESSING
-  // ═══════════════════════════════════════════════
-
-  void setImageProcessing(
-    int index,
-    ImageProcessingStatus status,
-  ) {
-    final images =
-        List<ProductImage>.from(state.images);
-
-    if (index < 0 ||
-        index >= images.length) {
-      return;
-    }
-
-    images[index] =
-        images[index].copyWith(
-      status: status,
-    );
-
+  void removeImage() {
     state = state.copyWith(
-      images: images,
+      clearImage: true,
+      clearError: true,
     );
   }
 
-  void setProcessedImage(
-    int index,
-    String processedUrl,
-  ) {
-    final images =
-        List<ProductImage>.from(state.images);
-
-    if (index < 0 ||
-        index >= images.length) {
-      return;
-    }
-
-    images[index] =
-        images[index].copyWith(
-      processedUrl: processedUrl,
-      status:
-          ImageProcessingStatus.completed,
-    );
-
-    state = state.copyWith(
-      images: images,
-    );
-  }
-
-  void useOriginalImage(int index) {
-    _setImageSource(
-      index,
-      ProductImageSource.original,
-    );
-  }
-
-  void useEnhancedImage(int index) {
-    _setImageSource(
-      index,
-      ProductImageSource.enhanced,
-    );
-  }
-
-  void _setImageSource(
-    int index,
-    ProductImageSource source,
-  ) {
-    final images =
-        List<ProductImage>.from(state.images);
-
-    if (index < 0 ||
-        index >= images.length) {
-      return;
-    }
-
-    images[index] =
-        images[index].copyWith(
-      selectedSource: source,
-    );
-
-    state = state.copyWith(
-      images: images,
-    );
-  }
-
-  // ═══════════════════════════════════════════════
-  // AUDIO
-  // ═══════════════════════════════════════════════
-
-  Future<String?> uploadAudio(
-    File file, {
-    String? duration,
+  /// Upload the final seller-selected image.
+  ///
+  /// IMPORTANT:
+  /// This is NOT called when selecting an image.
+  /// It is called only during the final save/publish flow.
+  Future<String?> uploadFinalImage({
+    required String productId,
   }) async {
-    ensureProductId();
+    final selectedImage = state.image;
+
+    if (selectedImage == null) {
+      setError('Add a product image first.');
+      return null;
+    }
+
+    if (!await selectedImage.original.exists()) {
+      setError(
+        'The selected product image is no longer available.',
+      );
+      return null;
+    }
 
     try {
-      state = state.copyWith(
-        clearError: true,
-      );
-
-      final repository =
+      final storageRepository =
           ref.read(storageRepositoryProvider);
 
       final storagePath =
-          await repository.uploadAudio(
-        file: file,
-        productId: state.productId!,
+          await storageRepository.uploadProductImage(
+        file: selectedImage.original,
+        productId: productId,
       );
 
       state = state.copyWith(
-        audioStoragePath: storagePath,
-        audioDuration: duration,
+        image: selectedImage.copyWith(
+          storagePath: storagePath,
+        ),
+        clearError: true,
       );
 
       return storagePath;
     } catch (error) {
-      setError(error.toString());
+      setError(
+        'Image upload failed: ${error.toString()}',
+      );
       return null;
     }
+  }
+
+  // =========================================================
+  // AUDIO
+  // =========================================================
+
+  /// Stores the voice recording locally.
+  ///
+  /// No Supabase upload happens here.
+  Future<void> setAudioFile(
+    File file, {
+    String? duration,
+  }) async {
+    if (!await file.exists()) {
+      setError(
+        'The recorded audio is no longer available.',
+      );
+      return;
+    }
+
+    final size = await file.length();
+
+    if (size == 0) {
+      setError(
+        'The recorded voice note is empty.',
+      );
+      return;
+    }
+
+    state = state.copyWith(
+      audioFile: file,
+      audioDuration: duration,
+      clearError: true,
+    );
   }
 
   void setAudioDuration(String duration) {
@@ -477,14 +409,15 @@ class AddProductNotifier
 
   void clearAudio() {
     state = state.copyWith(
-      audioStoragePath: '',
-      audioDuration: '',
+      clearAudioFile: true,
+      clearAudioDuration: true,
+      clearError: true,
     );
   }
 
-  // ═══════════════════════════════════════════════
-  // STORY
-  // ═══════════════════════════════════════════════
+  // =========================================================
+  // AI INPUT
+  // =========================================================
 
   void setLanguage(String language) {
     state = state.copyWith(
@@ -492,20 +425,19 @@ class AddProductNotifier
     );
   }
 
+  /// Optional hint provided by the artisan.
   void setArtisanStory(String value) {
     state = state.copyWith(
       artisanStory: value,
     );
   }
 
-  // ═══════════════════════════════════════════════
-  // PRODUCT DETAILS
-  // ═══════════════════════════════════════════════
+  // =========================================================
+  // PRODUCT FIELDS
+  // =========================================================
 
   void setName(String value) {
-    state = state.copyWith(
-      name: value,
-    );
+    state = state.copyWith(name: value);
   }
 
   void setDescription(String value) {
@@ -532,15 +464,17 @@ class AddProductNotifier
     );
   }
 
-  void setOrigin(String value) {
+  void setSecondaryMaterials(
+    List<String> value,
+  ) {
     state = state.copyWith(
-      origin: value,
+      secondaryMaterials: value,
     );
   }
 
-  void setHsnCode(String value) {
+  void setOrigin(String value) {
     state = state.copyWith(
-      hsnCode: value,
+      origin: value,
     );
   }
 
@@ -551,12 +485,8 @@ class AddProductNotifier
   }
 
   void setStockQuantity(int value) {
-    if (value < 0) {
-      value = 0;
-    }
-
     state = state.copyWith(
-      stockQuantity: value,
+      stockQuantity: value < 0 ? 0 : value,
     );
   }
 
@@ -578,101 +508,233 @@ class AddProductNotifier
     );
   }
 
-  // ═══════════════════════════════════════════════
-  // GI TAG
-  // ═══════════════════════════════════════════════
-
-  void setGiTagVerified(bool value) {
-    state = state.copyWith(
-      giTagVerified: value,
-    );
+  void setTags(List<String> value) {
+    state = state.copyWith(tags: value);
   }
 
-  void setGiCertificateNumber(
-    String value,
+  // =========================================================
+  // AI GENERATION
+  // =========================================================
+
+  Future<void> generateCatalogListing({
+    required String artisanName,
+  }) async {
+    if (state.isAutoFilling) {
+      return;
+    }
+
+    final image = state.image?.original;
+
+    if (image == null) {
+      setError(
+        'Add a product photo before using AI.',
+      );
+      return;
+    }
+
+    if (artisanName.trim().isEmpty) {
+      setError(
+        'Add your artisan name to your profile before using AI.',
+      );
+      return;
+    }
+
+    if (!await image.exists()) {
+      setError(
+        'The selected product image is no longer available.',
+      );
+      return;
+    }
+
+    File? audio = state.audioFile;
+
+    if (audio != null) {
+      if (!await audio.exists()) {
+        audio = null;
+
+        state = state.copyWith(
+          clearAudioFile: true,
+          clearAudioDuration: true,
+        );
+      } else if (await audio.length() == 0) {
+        audio = null;
+
+        state = state.copyWith(
+          clearAudioFile: true,
+          clearAudioDuration: true,
+        );
+      }
+    }
+
+    state = state.copyWith(
+      isAutoFilling: true,
+      clearError: true,
+    );
+
+    try {
+      final listing = await ref
+          .read(aiCatalogRepositoryProvider)
+          .generateListing(
+            artisanName: artisanName.trim(),
+            description:
+                state.artisanStory.trim(),
+            languageCode:
+                _languageCode(
+              state.selectedLanguage,
+            ),
+            image: image,
+            audio: audio,
+          );
+
+      _applyGeneratedListing(listing);
+    } catch (error) {
+      setError(error.toString());
+    } finally {
+      state = state.copyWith(
+        isAutoFilling: false,
+      );
+    }
+  }
+
+  String _languageCode(String language) {
+    const codes = {
+      'Hindi': 'hi',
+      'English': 'en',
+      'Bengali': 'bn',
+      'Gujarati': 'gu',
+      'Marathi': 'mr',
+      'Tamil': 'ta',
+      'Telugu': 'te',
+      'Rajasthani': 'raj',
+    };
+
+    return codes[language] ??
+        language.toLowerCase();
+  }
+
+  void _applyGeneratedListing(
+    GeneratedListing listing,
   ) {
     state = state.copyWith(
-      giCertificateNumber: value,
+      name:
+          listing.craftTitle ?? state.name,
+
+      description:
+          listing.craftStory ??
+              state.description,
+
+      localDescription:
+          listing.localDescription,
+
+      material:
+          listing.primaryMaterial ??
+              state.material,
+
+      secondaryMaterials:
+          listing.secondaryMaterials,
+
+      craftTechnique:
+          listing.craftTechnique ??
+              state.craftTechnique,
+
+      category:
+          listing.category ??
+              state.category,
+
+      price:
+          listing.priceInr ?? state.price,
+
+      stockQuantity:
+          listing.availableStock ??
+              state.stockQuantity,
+
+      origin:
+          listing.artisanLocation ??
+              state.origin,
+
+      tags: listing.tags,
+
+      transcript:
+          listing.transcript,
+
+      translatedInput:
+          listing.translatedInput,
+
+      aiProvider:
+          listing.aiProvider,
+
+      aiConfidence:
+          listing.confidence,
+
+      aiWarnings:
+          listing.warnings,
+
+      suggestedPriceRange:
+          _priceRange(listing),
+
+      clearError: true,
     );
   }
 
-  // ═══════════════════════════════════════════════
-  // AI STATE
-  // ═══════════════════════════════════════════════
-
-  void setAutoFilling(bool value) {
-    state = state.copyWith(
-      isAutoFilling: value,
-    );
-  }
-
-  void setGeneratingDescription(
-    bool value,
+  String? _priceRange(
+    GeneratedListing listing,
   ) {
-    state = state.copyWith(
-      isGeneratingDescription: value,
-    );
+    if (listing.marketPriceMin == null &&
+        listing.marketPriceMax == null) {
+      return null;
+    }
+
+    final min =
+        listing.marketPriceMin
+                ?.toStringAsFixed(0) ??
+            '?';
+
+    final max =
+        listing.marketPriceMax
+                ?.toStringAsFixed(0) ??
+            '?';
+
+    return '₹$min - ₹$max';
   }
 
-  void setSuggestingPrice(bool value) {
-    state = state.copyWith(
-      isSuggestingPrice: value,
-    );
-  }
+  // =========================================================
+  // FINAL PRODUCT
+  // =========================================================
 
-  void setDetectingCategory(bool value) {
-    state = state.copyWith(
-      isDetectingCategory: value,
-    );
-  }
-
-  void setExtractingTechnique(
-    bool value,
-  ) {
-    state = state.copyWith(
-      isExtractingTechnique: value,
-    );
-  }
-
-  void setSuggestedPrice(
-    String? price,
-  ) {
-    state = state.copyWith(
-      suggestedPrice: price,
-      clearSuggestedPrice:
-          price == null,
-    );
-  }
-
-  void setSuggestedPriceRange(
-    String? range,
-  ) {
-    state = state.copyWith(
-      suggestedPriceRange: range,
-      clearSuggestedPriceRange:
-          range == null,
-    );
-  }
-
-  // ═══════════════════════════════════════════════
-  // PUBLISH
-  // ═══════════════════════════════════════════════
-
-  Future<bool> publishProduct() async {
+  Future<bool> saveProduct({
+    required String artisanId,
+    required String artisanName,
+  }) async {
     if (state.isPublishing) {
       return false;
     }
 
-    if (state.productId == null) {
+    final image = state.image;
+
+    if (image == null) {
       setError(
-        'Product ID is missing.',
+        'Add a product image.',
       );
       return false;
     }
 
     if (state.name.trim().isEmpty) {
       setError(
-        'Product name is required.',
+        'Product title is required.',
+      );
+      return false;
+    }
+
+    if (state.description.trim().isEmpty) {
+      setError(
+        'Product description is required.',
+      );
+      return false;
+    }
+
+    if (state.category.trim().isEmpty) {
+      setError(
+        'Product category is required.',
       );
       return false;
     }
@@ -692,23 +754,9 @@ class AddProductNotifier
       return false;
     }
 
-    if (state.images.isEmpty) {
+    if (!await image.original.exists()) {
       setError(
-        'Add at least one product image.',
-      );
-      return false;
-    }
-
-    final missingUploads =
-        state.images.any(
-      (image) =>
-          image.storagePath == null ||
-          image.storagePath!.isEmpty,
-    );
-
-    if (missingUploads) {
-      setError(
-        'Please wait for all product images to upload.',
+        'The selected product image is no longer available.',
       );
       return false;
     }
@@ -719,51 +767,93 @@ class AddProductNotifier
     );
 
     try {
+      /*
+       * The product needs an ID before the image can be stored.
+       *
+       * We generate the ID locally only for this save transaction.
+       * This ID is a UUID-compatible value and is sent to Supabase.
+       */
+      final productId =
+          _generateUuid();
+
+      final storagePath =
+          await uploadFinalImage(
+        productId: productId,
+      );
+
+      if (storagePath == null ||
+          storagePath.isEmpty) {
+        state = state.copyWith(
+          isPublishing: false,
+        );
+        return false;
+      }
+
       final product = Product(
-        id: state.productId,
-        name: state.name.trim(),
-        description:
+        id: productId,
+        artisanId: artisanId,
+
+        craftTitle:
+            state.name.trim(),
+
+        craftStory:
             state.description.trim(),
-        artisanStory:
-            state.artisanStory.trim(),
-        origin: state.origin.trim(),
-        material:
+
+        localDescription:
+            state.localDescription,
+
+        primaryMaterial:
             state.material.trim(),
+
+        secondaryMaterials:
+            state.secondaryMaterials,
+
         craftTechnique:
             state.craftTechnique.trim(),
+
         category:
             state.category.trim(),
-        language:
-            state.selectedLanguage,
-        price: state.price!,
-        stockQuantity:
+
+        priceInr:
+            state.price!,
+
+        availableStock:
             state.stockQuantity,
-        hsnCode:
-            state.hsnCode.trim(),
-        giTagVerified:
-            state.giTagVerified,
-        giCertificateNumber:
-            state.giCertificateNumber.trim(),
-        imageUrls:
-            state.images
-                .map(
-                  (image) =>
-                      image.storagePath!,
-                )
-                .toList(),
-        status: 'published',
+
+        artisanLocation:
+            state.origin.trim().isEmpty
+                ? null
+                : state.origin.trim(),
+
+        tags: state.tags,
+
+        transcript:
+            state.transcript,
+
+        translatedInput:
+            state.translatedInput,
+
+        aiProvider:
+            state.aiProvider,
+
+        aiConfidence:
+            state.aiConfidence,
+
+        aiWarnings:
+            state.aiWarnings,
+
+        imageUrl:
+            storagePath,
+
+        status: 'draft',
       );
 
-      final repository =
-          ref.read(
-        productRepositoryProvider,
-      );
-
-      await repository.createProduct(
-        product,
-      );
+      await ref
+          .read(productRepositoryProvider)
+          .createProduct(product);
 
       state = state.copyWith(
+        productId: productId,
         isPublishing: false,
         clearError: true,
       );
@@ -780,14 +870,13 @@ class AddProductNotifier
     }
   }
 
-  // ═══════════════════════════════════════════════
+  // =========================================================
   // UI STATE
-  // ═══════════════════════════════════════════════
+  // =========================================================
 
   void setListening(bool value) {
-    state = state.copyWith(
-      isListening: value,
-    );
+    // Kept for compatibility with existing voice UI.
+    // Actual recording is controlled by the voice widget.
   }
 
   void setPublishing(bool value) {
@@ -796,9 +885,9 @@ class AddProductNotifier
     );
   }
 
-  // ═══════════════════════════════════════════════
+  // =========================================================
   // ERRORS
-  // ═══════════════════════════════════════════════
+  // =========================================================
 
   void setError(String? message) {
     state = state.copyWith(
@@ -807,13 +896,21 @@ class AddProductNotifier
     );
   }
 
-  // ═══════════════════════════════════════════════
+  // =========================================================
   // RESET
-  // ═══════════════════════════════════════════════
+  // =========================================================
 
   void reset() {
     state = const AddProductState();
   }
+
+  // =========================================================
+  // UUID
+  // =========================================================
+
+  String _generateUuid() {
+  return ProductIdGenerator.generate();
+}
 }
 
 final addProductProvider =
@@ -822,3 +919,8 @@ final addProductProvider =
         AddProductState>(
   AddProductNotifier.new,
 );
+
+final aiCatalogRepositoryProvider =
+    Provider<AiCatalogRepository>((ref) {
+  return AiCatalogRepository();
+});

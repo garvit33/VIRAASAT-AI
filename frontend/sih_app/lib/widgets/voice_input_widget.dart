@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:record/record.dart';
@@ -7,33 +8,24 @@ import 'package:record/record.dart';
 class VoiceInputWidget extends StatefulWidget {
   final String language;
   final List<String> languages;
-  final String inputText;
-
   final ValueChanged<String> onLanguageChanged;
-  final ValueChanged<String> onTextChanged;
   final ValueChanged<File> onAudioRecorded;
 
   const VoiceInputWidget({
     super.key,
     required this.language,
     required this.languages,
-    required this.inputText,
     required this.onLanguageChanged,
-    required this.onTextChanged,
     required this.onAudioRecorded,
   });
 
   @override
-  State<VoiceInputWidget> createState() =>
-      _VoiceInputWidgetState();
+  State<VoiceInputWidget> createState() => _VoiceInputWidgetState();
 }
 
-class _VoiceInputWidgetState
-    extends State<VoiceInputWidget> {
+class _VoiceInputWidgetState extends State<VoiceInputWidget> {
   final AudioRecorder _recorder = AudioRecorder();
-
-  final TextEditingController _textController =
-      TextEditingController();
+  final AudioPlayer _audioPlayer = AudioPlayer();
 
   static const MethodChannel _storageChannel =
       MethodChannel('viraasat/app_storage');
@@ -42,42 +34,55 @@ class _VoiceInputWidgetState
 
   bool _isRecording = false;
   bool _hasRecording = false;
+  bool _isPlaying = false;
+
+  Duration _duration = Duration.zero;
+  Duration _position = Duration.zero;
 
   @override
   void initState() {
     super.initState();
 
-    _textController.text = widget.inputText;
+    _audioPlayer.onDurationChanged.listen((duration) {
+      if (!mounted) return;
+
+      setState(() {
+        _duration = duration;
+      });
+    });
+
+    _audioPlayer.onPositionChanged.listen((position) {
+      if (!mounted) return;
+
+      setState(() {
+        _position = position;
+      });
+    });
+
+    _audioPlayer.onPlayerComplete.listen((_) {
+      if (!mounted) return;
+
+      setState(() {
+        _isPlaying = false;
+        _position = _duration;
+      });
+    });
   }
 
   @override
-  void didUpdateWidget(
-    covariant VoiceInputWidget oldWidget,
-  ) {
-    super.didUpdateWidget(oldWidget);
-
-    if (widget.inputText != _textController.text) {
-      _textController.text = widget.inputText;
-
-      _textController.selection =
-          TextSelection.fromPosition(
-        TextPosition(
-          offset: _textController.text.length,
-        ),
-      );
-    }
+  void dispose() {
+    _recorder.dispose();
+    _audioPlayer.dispose();
+    super.dispose();
   }
 
   Future<String> _getCacheDirectory() async {
-    final path =
-        await _storageChannel.invokeMethod<String>(
+    final path = await _storageChannel.invokeMethod<String>(
       'getCacheDirectory',
     );
 
     if (path == null || path.isEmpty) {
-      throw Exception(
-        'Unable to get app cache directory.',
-      );
+      throw Exception('Unable to get app cache directory.');
     }
 
     return path;
@@ -85,19 +90,22 @@ class _VoiceInputWidgetState
 
   Future<void> _startRecording() async {
     try {
-      final hasPermission =
-          await _recorder.hasPermission();
+      // Stop any currently playing audio.
+      await _stopPlayback();
+
+      final hasPermission = await _recorder.hasPermission();
 
       if (!hasPermission) {
+        if (mounted) {
+          _showMessage('Microphone permission is required.');
+        }
         return;
       }
 
-      final cacheDirectory =
-          await _getCacheDirectory();
+      final cacheDirectory = await _getCacheDirectory();
 
       final path =
-          '$cacheDirectory/voice_'
-          '${DateTime.now().microsecondsSinceEpoch}.m4a';
+          '$cacheDirectory/voice_${DateTime.now().microsecondsSinceEpoch}.m4a';
 
       await _recorder.start(
         const RecordConfig(
@@ -114,20 +122,20 @@ class _VoiceInputWidgetState
         _recordingPath = path;
         _hasRecording = false;
         _isRecording = true;
+        _isPlaying = false;
+        _duration = Duration.zero;
+        _position = Duration.zero;
       });
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
 
-      setState(() {
-        _isRecording = false;
-      });
+      _showMessage('Could not start recording.');
     }
   }
 
   Future<void> _stopRecording() async {
     try {
-      final recording =
-          await _recorder.isRecording();
+      final recording = await _recorder.isRecording();
 
       if (!recording) {
         if (!mounted) return;
@@ -139,8 +147,7 @@ class _VoiceInputWidgetState
         return;
       }
 
-      final path =
-          await _recorder.stop();
+      final path = await _recorder.stop();
 
       if (path == null || path.isEmpty) {
         if (!mounted) return;
@@ -149,6 +156,7 @@ class _VoiceInputWidgetState
           _isRecording = false;
         });
 
+        _showMessage('No recording was created.');
         return;
       }
 
@@ -161,6 +169,30 @@ class _VoiceInputWidgetState
           _isRecording = false;
         });
 
+        _showMessage('Recording file could not be found.');
+        return;
+      }
+
+      final size = await file.length();
+
+      debugPrint('===== VOICE RECORDING DEBUG =====');
+      debugPrint('Path: $path');
+      debugPrint('Exists: true');
+      debugPrint('Size: $size bytes');
+      debugPrint('=================================');
+
+      if (size == 0) {
+        await _deleteLocalRecording();
+
+        if (!mounted) return;
+
+        setState(() {
+          _recordingPath = null;
+          _hasRecording = false;
+          _isRecording = false;
+        });
+
+        _showMessage('The recording is empty.');
         return;
       }
 
@@ -170,13 +202,106 @@ class _VoiceInputWidgetState
         _recordingPath = path;
         _hasRecording = true;
         _isRecording = false;
+        _isPlaying = false;
+        _duration = Duration.zero;
+        _position = Duration.zero;
+      });
+
+      // Load the recorded file so playback is ready.
+      await _audioPlayer.setSource(DeviceFileSource(path));
+
+      // Duration may be available after loading the source.
+      final duration = await _audioPlayer.getDuration();
+
+      if (!mounted) return;
+
+      setState(() {
+        _duration = duration ?? Duration.zero;
+        _position = Duration.zero;
       });
     } catch (e) {
+      debugPrint('VOICE RECORDING ERROR: $e');
+
       if (!mounted) return;
 
       setState(() {
         _isRecording = false;
+        _isPlaying = false;
       });
+
+      _showMessage('Could not stop recording.');
+    }
+  }
+
+  Future<void> _togglePlayback() async {
+    try {
+      if (_recordingPath == null) {
+        return;
+      }
+
+      final file = File(_recordingPath!);
+
+      if (!await file.exists()) {
+        _showMessage('Recording file is no longer available.');
+        return;
+      }
+
+      final size = await file.length();
+
+      if (size == 0) {
+        _showMessage('The recording is empty.');
+        return;
+      }
+
+      if (_isPlaying) {
+        await _audioPlayer.pause();
+
+        if (!mounted) return;
+
+        setState(() {
+          _isPlaying = false;
+        });
+
+        return;
+      }
+
+      // If playback reached the end, start again from the beginning.
+      if (_duration > Duration.zero && _position >= _duration) {
+        await _audioPlayer.seek(Duration.zero);
+      }
+
+      await _audioPlayer.resume();
+
+      if (!mounted) return;
+
+      setState(() {
+        _isPlaying = true;
+      });
+    } catch (e) {
+      debugPrint('AUDIO PLAYBACK ERROR: $e');
+
+      if (!mounted) return;
+
+      setState(() {
+        _isPlaying = false;
+      });
+
+      _showMessage('Could not play the recording.');
+    }
+  }
+
+  Future<void> _stopPlayback() async {
+    try {
+      await _audioPlayer.stop();
+
+      if (!mounted) return;
+
+      setState(() {
+        _isPlaying = false;
+        _position = Duration.zero;
+      });
+    } catch (_) {
+      // Playback cleanup failure is non-critical.
     }
   }
 
@@ -186,6 +311,7 @@ class _VoiceInputWidgetState
         await _recorder.stop();
       }
 
+      await _stopPlayback();
       await _deleteLocalRecording();
 
       if (!mounted) return;
@@ -194,19 +320,26 @@ class _VoiceInputWidgetState
         _recordingPath = null;
         _hasRecording = false;
         _isRecording = false;
+        _isPlaying = false;
+        _duration = Duration.zero;
+        _position = Duration.zero;
       });
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
 
       setState(() {
         _recordingPath = null;
         _hasRecording = false;
         _isRecording = false;
+        _isPlaying = false;
+        _duration = Duration.zero;
+        _position = Duration.zero;
       });
     }
   }
 
   Future<void> _recordAgain() async {
+    await _stopPlayback();
     await _deleteLocalRecording();
 
     if (!mounted) return;
@@ -215,6 +348,9 @@ class _VoiceInputWidgetState
       _recordingPath = null;
       _hasRecording = false;
       _isRecording = false;
+      _isPlaying = false;
+      _duration = Duration.zero;
+      _position = Duration.zero;
     });
 
     await _startRecording();
@@ -226,23 +362,50 @@ class _VoiceInputWidgetState
         return;
       }
 
-      final file =
-          File(_recordingPath!);
+      await _stopPlayback();
+
+      final file = File(_recordingPath!);
 
       if (!await file.exists()) {
+        if (mounted) {
+          _showMessage('Recording file is no longer available.');
+        }
         return;
       }
 
+      final size = await file.length();
+
+      debugPrint('===== AUDIO SENT TO AI =====');
+      debugPrint('Path: ${file.path}');
+      debugPrint('Exists: true');
+      debugPrint('Size: $size bytes');
+      debugPrint('============================');
+
+      if (size == 0) {
+        if (mounted) {
+          _showMessage('The recording is empty.');
+        }
+        return;
+      }
+
+      // IMPORTANT:
+      // Pass the SAME local File to the parent that we just played.
+      //
+      // No Supabase upload happens here.
       widget.onAudioRecorded(file);
 
       if (!mounted) return;
 
       setState(() {
-        _recordingPath = null;
-        _hasRecording = false;
+        _hasRecording = true;
+        _isPlaying = false;
       });
     } catch (e) {
-      // Parent handles upload errors.
+      debugPrint('USE RECORDING ERROR: $e');
+
+      if (mounted) {
+        _showMessage('Could not use this recording.');
+      }
     }
   }
 
@@ -252,8 +415,7 @@ class _VoiceInputWidgetState
     }
 
     try {
-      final file =
-          File(_recordingPath!);
+      final file = File(_recordingPath!);
 
       if (await file.exists()) {
         await file.delete();
@@ -263,65 +425,57 @@ class _VoiceInputWidgetState
     }
   }
 
-  @override
-  void dispose() {
-    _recorder.dispose();
-    _textController.dispose();
+  void _showMessage(String message) {
+    if (!mounted) return;
 
-    super.dispose();
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+  }
+
+  String _formatDuration(Duration duration) {
+    final minutes = duration.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final seconds = duration.inSeconds.remainder(60).toString().padLeft(2, '0');
+
+    return '$minutes:$seconds';
   }
 
   @override
   Widget build(BuildContext context) {
-    final bool isRecording = _isRecording;
-    final bool hasRecording = _hasRecording;
+    final isRecording = _isRecording;
+    final hasRecording = _hasRecording;
 
     return Column(
-      crossAxisAlignment:
-          CrossAxisAlignment.stretch,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // ----------------------------------------------------
-        // LANGUAGE
-        // ----------------------------------------------------
-
         DropdownButtonFormField<String>(
           initialValue: widget.language,
-
           decoration: InputDecoration(
             labelText: 'Language',
-
             border: OutlineInputBorder(
-              borderRadius:
-                  BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(18),
             ),
-
             enabledBorder: OutlineInputBorder(
-              borderRadius:
-                  BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(18),
             ),
-
             focusedBorder: OutlineInputBorder(
-              borderRadius:
-                  BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(18),
             ),
-
-            contentPadding:
-                const EdgeInsets.symmetric(
+            contentPadding: const EdgeInsets.symmetric(
               horizontal: 18,
               vertical: 16,
             ),
           ),
-
           items: widget.languages
               .map(
-                (language) =>
-                    DropdownMenuItem<String>(
+                (language) => DropdownMenuItem<String>(
                   value: language,
                   child: Text(language),
                 ),
               )
               .toList(),
-
           onChanged: (value) {
             if (value != null) {
               widget.onLanguageChanged(value);
@@ -331,282 +485,299 @@ class _VoiceInputWidgetState
 
         const SizedBox(height: 16),
 
-        // ----------------------------------------------------
-        // ARTISAN STORY
-        // ----------------------------------------------------
-
-        TextField(
-          controller: _textController,
-
-          maxLines: 5,
-
-          onChanged:
-              widget.onTextChanged,
-
-          decoration: InputDecoration(
-            labelText: 'Artisan Story',
-
-            hintText:
-                'Tell us about your craft, story, technique...',
-
-            alignLabelWithHint: true,
-
-            contentPadding:
-                const EdgeInsets.fromLTRB(
-              20,
-              20,
-              16,
-              20,
-            ),
-
-            border: OutlineInputBorder(
-              borderRadius:
-                  BorderRadius.circular(24),
-            ),
-
-            enabledBorder: OutlineInputBorder(
-              borderRadius:
-                  BorderRadius.circular(24),
-            ),
-
-            focusedBorder: OutlineInputBorder(
-              borderRadius:
-                  BorderRadius.circular(24),
-            ),
-
-            suffixIcon: IconButton(
-              iconSize: 36,
-
-              tooltip: 'Record voice',
-
-              icon: Icon(
-                isRecording
-                    ? Icons.mic
-                    : Icons.mic_none,
-              ),
-
-              onPressed:
-                  (!isRecording && !hasRecording)
-                      ? _startRecording
-                      : null,
-            ),
-          ),
-        ),
-
-        const SizedBox(height: 12),
-
-        // ----------------------------------------------------
-        // IDLE MESSAGE
-        // ----------------------------------------------------
-
+        // ---------------------------------------------------------------
+        // IDLE STATE
+        // ---------------------------------------------------------------
         if (!isRecording && !hasRecording)
-          const Padding(
-            padding:
-                EdgeInsets.only(left: 4),
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(),
+            ),
+            child: Column(
+              children: [
+                const Icon(
+                  Icons.mic_none_rounded,
+                  size: 42,
+                ),
 
-            child: Text(
-              'Speak or type naturally in your own language.',
+                const SizedBox(height: 10),
+
+                const Text(
+                  'Record your voice description',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+
+                const SizedBox(height: 6),
+
+                const Text(
+                  'Speak naturally about the craft, material, '
+                  'technique or anything useful for AI.',
+                  textAlign: TextAlign.center,
+                ),
+
+                const SizedBox(height: 16),
+
+                SizedBox(
+                  height: 50,
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: _startRecording,
+                    icon: const Icon(Icons.mic),
+                    label: const Text('Start Recording'),
+                  ),
+                ),
+              ],
             ),
           ),
 
-        // ----------------------------------------------------
-        // RECORDING
-        // ----------------------------------------------------
-
+        // ---------------------------------------------------------------
+        // RECORDING STATE
+        // ---------------------------------------------------------------
         if (isRecording)
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final width =
-                  constraints.maxWidth.isFinite
-                      ? constraints.maxWidth
-                      : MediaQuery.sizeOf(context)
-                              .width -
-                          40;
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(),
+            ),
+            child: Column(
+              children: [
+                const Icon(
+                  Icons.fiber_manual_record,
+                  size: 28,
+                ),
 
-              return SizedBox(
-                width: width,
+                const SizedBox(height: 8),
 
-                child: Container(
-                  padding:
-                      const EdgeInsets.all(16),
-
-                  decoration: BoxDecoration(
-                    borderRadius:
-                        BorderRadius.circular(20),
-
-                    border: Border.all(),
-                  ),
-
-                  child: Column(
-                    mainAxisSize:
-                        MainAxisSize.min,
-
-                    crossAxisAlignment:
-                        CrossAxisAlignment.stretch,
-
-                    children: [
-                      const Row(
-                        mainAxisSize:
-                            MainAxisSize.min,
-
-                        children: [
-                          Icon(
-                            Icons.fiber_manual_record,
-                          ),
-
-                          SizedBox(width: 10),
-
-                          Text(
-                            'Recording...',
-                          ),
-                        ],
-                      ),
-
-                      const SizedBox(height: 6),
-
-                      const Text(
-                        'Speak naturally',
-                      ),
-
-                      const SizedBox(height: 16),
-
-                      SizedBox(
-                        height: 48,
-
-                        child: ElevatedButton(
-                          onPressed:
-                              _stopRecording,
-
-                          child:
-                              const Text('Stop'),
-                        ),
-                      ),
-
-                      const SizedBox(height: 8),
-
-                      SizedBox(
-                        height: 48,
-
-                        child:
-                            OutlinedButton(
-                          onPressed:
-                              _cancelRecording,
-
-                          child:
-                              const Text(
-                            'Cancel',
-                          ),
-                        ),
-                      ),
-                    ],
+                const Text(
+                  'Recording...',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 17,
                   ),
                 ),
-              );
-            },
+
+                const SizedBox(height: 6),
+
+                const Text(
+                  'Speak naturally in your own language.',
+                ),
+
+                const SizedBox(height: 18),
+
+                SizedBox(
+                  height: 48,
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: _stopRecording,
+                    icon: const Icon(Icons.stop),
+                    label: const Text('Stop Recording'),
+                  ),
+                ),
+
+                const SizedBox(height: 8),
+
+                SizedBox(
+                  height: 48,
+                  width: double.infinity,
+                  child: OutlinedButton(
+                    onPressed: _cancelRecording,
+                    child: const Text('Cancel'),
+                  ),
+                ),
+              ],
+            ),
           ),
 
-        // ----------------------------------------------------
-        // RECORDING READY
-        // ----------------------------------------------------
-
+        // ---------------------------------------------------------------
+        // RECORDED / PREVIEW STATE
+        // ---------------------------------------------------------------
         if (!isRecording && hasRecording)
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final width =
-                  constraints.maxWidth.isFinite
-                      ? constraints.maxWidth
-                      : MediaQuery.sizeOf(context)
-                              .width -
-                          40;
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.check_circle_rounded,
+                      size: 30,
+                    ),
 
-              return SizedBox(
-                width: width,
+                    const SizedBox(width: 10),
 
-                child: Container(
-                  padding:
-                      const EdgeInsets.all(16),
+                    const Expanded(
+                      child: Text(
+                        'Voice recording ready',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 17,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
 
+                const SizedBox(height: 14),
+
+                // ---------------------------------------------------------
+                // AUDIO PLAYER
+                // ---------------------------------------------------------
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
                   decoration: BoxDecoration(
-                    borderRadius:
-                        BorderRadius.circular(20),
-
+                    borderRadius: BorderRadius.circular(16),
                     border: Border.all(),
                   ),
-
-                  child: Column(
-                    crossAxisAlignment:
-                        CrossAxisAlignment.stretch,
-
+                  child: Row(
                     children: [
-                      const Row(
-                        children: [
-                          Icon(
-                            Icons.check_circle,
-                          ),
-
-                          SizedBox(width: 8),
-
-                          Text(
-                            'Voice recording ready',
-                          ),
-                        ],
-                      ),
-
-                      const SizedBox(height: 14),
-
-                      SizedBox(
-                        height: 48,
-
-                        child:
-                            OutlinedButton(
-                          onPressed:
-                              _recordAgain,
-
-                          child:
-                              const Text(
-                            'Record Again',
-                          ),
+                      IconButton(
+                        onPressed: _togglePlayback,
+                        iconSize: 32,
+                        tooltip: _isPlaying ? 'Pause' : 'Play',
+                        icon: Icon(
+                          _isPlaying
+                              ? Icons.pause_circle_filled_rounded
+                              : Icons.play_circle_filled_rounded,
                         ),
                       ),
 
-                      const SizedBox(height: 8),
+                      Expanded(
+                        child: Slider(
+                          value: _duration.inMilliseconds > 0
+                              ? _position.inMilliseconds
+                                  .clamp(0, _duration.inMilliseconds)
+                                  .toDouble()
+                              : 0,
+                          max: _duration.inMilliseconds > 0
+                              ? _duration.inMilliseconds.toDouble()
+                              : 1,
+                          onChanged: _duration.inMilliseconds > 0
+                              ? (value) async {
+                                  final position = Duration(
+                                    milliseconds: value.round(),
+                                  );
 
-                      SizedBox(
-                        height: 48,
+                                  await _audioPlayer.seek(position);
 
-                        child:
-                            OutlinedButton(
-                          onPressed:
-                              _cancelRecording,
+                                  if (!mounted) return;
 
-                          child:
-                              const Text(
-                            'Cancel',
-                          ),
+                                  setState(() {
+                                    _position = position;
+                                  });
+                                }
+                              : null,
                         ),
                       ),
 
-                      const SizedBox(height: 8),
-
                       SizedBox(
-                        height: 48,
-
-                        child:
-                            ElevatedButton(
-                          onPressed:
-                              _useRecording,
-
-                          child:
-                              const Text(
-                            'Use Recording',
+                        width: 48,
+                        child: Text(
+                          _formatDuration(
+                            _isPlaying ? _position : _duration,
+                          ),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
                     ],
                   ),
                 ),
-              );
-            },
+
+                const SizedBox(height: 14),
+
+                // ---------------------------------------------------------
+                // AI CONFIRMATION
+                // ---------------------------------------------------------
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: const Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        Icons.auto_awesome_rounded,
+                        size: 22,
+                      ),
+                      SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'This voice recording will be used by AI '
+                          'to understand your product and generate '
+                          'its catalog details.',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 14),
+
+                // ---------------------------------------------------------
+                // RECORD AGAIN
+                // ---------------------------------------------------------
+                SizedBox(
+                  height: 48,
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: _recordAgain,
+                    icon: const Icon(Icons.mic_rounded),
+                    label: const Text('Record Again'),
+                  ),
+                ),
+
+                const SizedBox(height: 8),
+
+                // ---------------------------------------------------------
+                // REMOVE
+                // ---------------------------------------------------------
+                SizedBox(
+                  height: 48,
+                  width: double.infinity,
+                  child: OutlinedButton(
+                    onPressed: _cancelRecording,
+                    child: const Text('Remove Recording'),
+                  ),
+                ),
+
+                const SizedBox(height: 8),
+
+                // ---------------------------------------------------------
+                // USE RECORDING
+                // ---------------------------------------------------------
+                SizedBox(
+                  height: 50,
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: _useRecording,
+                    icon: const Icon(Icons.check_rounded),
+                    label: const Text('Use This Recording'),
+                  ),
+                ),
+              ],
+            ),
           ),
       ],
     );

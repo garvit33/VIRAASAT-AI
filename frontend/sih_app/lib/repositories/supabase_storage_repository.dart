@@ -4,42 +4,62 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'storage_repository.dart';
 
-class SupabaseStorageRepository implements StorageRepository {
-  final SupabaseClient _client = Supabase.instance.client;
+class SupabaseStorageRepository
+    implements StorageRepository {
+  final SupabaseClient _client =
+      Supabase.instance.client;
 
   @override
   Future<String> uploadProductImage({
     required File file,
     required String productId,
   }) async {
+    if (!await file.exists()) {
+      throw Exception(
+        'Product image is no longer available.',
+      );
+    }
+
+    final extension = _extension(file.path);
+
     final fileName =
-        '${DateTime.now().microsecondsSinceEpoch}.jpg';
+        '${DateTime.now().microsecondsSinceEpoch}.$extension';
 
     final path =
         'private/$productId/$fileName';
 
     await _client.storage
         .from('product-images')
-        .upload(path, file);
+        .upload(
+          path,
+          file,
+          fileOptions: const FileOptions(
+            upsert: false,
+          ),
+        );
 
     return path;
   }
 
-  @override
-  Future<String> uploadAudio({
-    required File file,
-    required String productId,
-  }) async {
-    final fileName =
-        '${DateTime.now().microsecondsSinceEpoch}.m4a';
+  String _extension(String path) {
+    final index = path.lastIndexOf('.');
 
-    final path =
-        'private/$productId/$fileName';
+    if (index == -1) {
+      return 'jpg';
+    }
 
-    await _client.storage
-        .from('audio')
-        .upload(path, file);
+    final extension =
+        path.substring(index + 1).toLowerCase();
 
-    return path;
+    switch (extension) {
+      case 'png':
+        return 'png';
+      case 'webp':
+        return 'webp';
+      case 'jpeg':
+      case 'jpg':
+      default:
+        return 'jpg';
+    }
   }
 }
