@@ -148,7 +148,7 @@ class _DashboardData extends StatelessWidget {
         .where((product) => product.status == 'draft')
         .length;
     final outOfStock = products
-        .where((product) => product.stockQuantity <= 0)
+        .where((product) => product.availableStock <= 0)
         .length;
 
     return Column(
@@ -297,11 +297,11 @@ class _RecentProduct extends StatelessWidget {
         backgroundColor: AppColors.primaryLight,
         child: Icon(Icons.inventory_2_outlined, color: AppColors.primary),
       ),
-      title: Text(product.name.isEmpty ? 'Untitled product' : product.name),
+      title: Text(product.craftTitle.isEmpty ? 'Untitled product' : product.craftTitle),
       subtitle: Text(
         product.status == 'published'
-            ? 'Published • ${product.stockQuantity} in stock'
-            : 'Draft • ${product.stockQuantity} in stock',
+            ? 'Published • ${product.availableStock} in stock'
+            : 'Draft • ${product.availableStock} in stock',
       ),
       trailing: const Icon(Icons.chevron_right),
       onTap: () => context.push('/artisan/products/edit', extra: product),

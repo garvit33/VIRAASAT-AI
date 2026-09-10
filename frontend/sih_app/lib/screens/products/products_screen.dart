@@ -36,10 +36,10 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
 
       final matchesSearch =
           query.isEmpty ||
-          product.name.toLowerCase().contains(query) ||
+          product.craftTitle.toLowerCase().contains(query) ||
           product.category.toLowerCase().contains(query) ||
-          product.origin.toLowerCase().contains(query) ||
-          product.material.toLowerCase().contains(query);
+          (product.artisanLocation ?? '').toLowerCase().contains(query) ||
+          product.primaryMaterial.toLowerCase().contains(query);
 
       if (!matchesSearch) {
         return false;
@@ -57,7 +57,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
           return product.status == 'draft';
 
         case 'Out of Stock':
-          return product.stockQuantity <= 0;
+          return product.availableStock <= 0;
 
         default:
           return true;
@@ -186,7 +186,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
               .length;
 
           final outOfStockCount = products
-              .where((product) => product.stockQuantity <= 0)
+              .where((product) => product.availableStock <= 0)
               .length;
 
           return Column(
@@ -346,7 +346,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                               return ref
                                   .read(productsProvider.notifier)
                                   .updateProduct(
-                                    product.copyWith(stockQuantity: quantity),
+                                    product.copyWith(availableStock: quantity),
                                   );
                             },
                           );

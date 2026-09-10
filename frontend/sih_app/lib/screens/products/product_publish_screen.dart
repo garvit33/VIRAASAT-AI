@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../providers/add_product_provider.dart';
+import '../../providers/auth_provider.dart';
 
 class ProductPublishScreen extends ConsumerWidget {
   const ProductPublishScreen({super.key});
@@ -437,9 +438,12 @@ class ProductPublishScreen extends ConsumerWidget {
         onPressed: isPublishing
             ? null
             : () async {
-                final success = await ref
-                    .read(addProductProvider.notifier)
-                    .publishProduct();
+                final user = ref.read(authProvider).user;
+                final success = user != null &&
+                    await ref.read(addProductProvider.notifier).saveProduct(
+                      artisanId: user.id,
+                      artisanName: user.name,
+                    );
 
                 if (!context.mounted) {
                   return;
@@ -453,14 +457,6 @@ class ProductPublishScreen extends ConsumerWidget {
                         content: Text('Product published successfully!'),
                       ),
                     );
-
-                  // Give the user a moment to see
-                  // the success message before returning.
-                  await Future<void>.delayed(const Duration(milliseconds: 700));
-
-                  if (!context.mounted) {
-                    return;
-                  }
 
                   context.go('/artisan');
                 } else {

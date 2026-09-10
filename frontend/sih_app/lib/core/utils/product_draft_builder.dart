@@ -16,62 +16,24 @@ class ProductDraftBuilder {
       );
     }
 
-    final imagePaths = state.images
-        .where(
-          (image) =>
-              image.storagePath != null,
-        )
-        .map(
-          (image) =>
-              image.storagePath!,
-        )
-        .toList();
-
     return Product(
       id: productId,
-
-      name:
-          state.name.trim(),
-
-      description:
-          state.description.trim(),
-
-      artisanStory:
-          state.artisanStory.trim(),
-
-      origin:
-          state.origin.trim(),
-
-      material:
-          state.material.trim(),
-
-      craftTechnique:
-          state.craftTechnique.trim(),
-
-      category:
-          state.category.trim(),
-
-      language:
-          state.selectedLanguage,
-
-      price:
-          state.price ?? 0,
-
-      stockQuantity:
-          state.stockQuantity,
-
-      hsnCode:
-          state.hsnCode.trim(),
-
-      giTagVerified:
-          state.giTagVerified,
-
-      giCertificateNumber:
-          state.giCertificateNumber.trim(),
-
-      imageUrls:
-          imagePaths,
-
+      craftTitle: state.name.trim(),
+      craftStory: state.description.trim(),
+      localDescription: state.localDescription,
+      primaryMaterial: state.material.trim(),
+      secondaryMaterials: state.secondaryMaterials,
+      craftTechnique: state.craftTechnique.trim(),
+      category: state.category.trim(),
+      priceInr: state.price ?? 0,
+      availableStock: state.stockQuantity,
+      artisanLocation: state.origin.trim().isEmpty ? null : state.origin.trim(),
+      tags: state.tags,
+      transcript: state.transcript,
+      translatedInput: state.translatedInput,
+      aiProvider: state.aiProvider,
+      aiConfidence: state.aiConfidence,
+      aiWarnings: state.aiWarnings,
       status: 'draft',
     );
   }
