@@ -53,9 +53,11 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
       final notifier = ref.read(addProductProvider.notifier);
       if (widget.product != null) {
         notifier.loadExistingProduct(widget.product!);
+        _sync(ref.read(addProductProvider));
         setState(() => _step = 1);
       } else {
         notifier.reset();
+        _sync(ref.read(addProductProvider));
       }
     });
   }
@@ -156,14 +158,30 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(addProductProvider);
-    _sync(state);
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(title: Text(widget.product == null ? 'Add Product' : 'Edit Product')),
       body: SafeArea(
-        child: Stepper(
-          currentStep: _step,
-          onStepContinue: () {
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+          children: [
+            Row(
+              children: [
+                _stepIndicator(1, 'Generate', _step == 0),
+                Expanded(child: Divider(color: AppColors.border)),
+                _stepIndicator(2, 'Review', _step == 1),
+              ],
+            ),
+            const SizedBox(height: 24),
+            if (_step == 0) _buildInputStep(state) else _buildDetailsStep(state),
+            const SizedBox(height: 24),
+            Row(
+              children: [
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: state.isAutoFilling || state.isPublishing
+                        ? null
+                        : () {
             if (_step == 0) {
               if (state.image == null) {
                 _message('Add a product image first.');
@@ -173,43 +191,46 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
             } else {
               _save();
             }
-          },
-          onStepCancel: () {
-            if (_step == 0) {
-              context.pop();
-            } else {
-              setState(() => _step = 0);
-            }
-          },
-          controlsBuilder: (context, details) => Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Row(
-              children: [
-                ElevatedButton(
-                  onPressed: state.isAutoFilling || state.isPublishing
-                      ? null
-                      : details.onStepContinue,
-                  child: Text(_step == 0 ? 'Continue' : 'Save Draft'),
+                          },
+                    child: Text(_step == 0 ? 'Continue' : 'Save Draft'),
+                  ),
                 ),
                 const SizedBox(width: 12),
-                TextButton(onPressed: details.onStepCancel, child: const Text('Back')),
+                TextButton(
+                  onPressed: () {
+                    if (_step == 0) {
+                      context.pop();
+                    } else {
+                      setState(() => _step = 0);
+                    }
+                  },
+                  child: const Text('Back'),
+                ),
               ],
-            ),
-          ),
-          steps: [
-            Step(
-              title: const Text('Generate with Viraasat AI'),
-              isActive: _step >= 0,
-              content: _buildInputStep(state),
-            ),
-            Step(
-              title: const Text('Review generated details'),
-              isActive: _step >= 1,
-              content: _buildDetailsStep(state),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _stepIndicator(int number, String label, bool active) {
+    return Column(
+      children: [
+        CircleAvatar(
+          radius: 16,
+          backgroundColor: active ? AppColors.primary : AppColors.primaryLight,
+          child: Text(
+            '$number',
+            style: TextStyle(
+              color: active ? Colors.white : AppColors.primary,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(label, style: TextStyle(color: active ? AppColors.primary : AppColors.textSecondary)),
+      ],
     );
   }
 
