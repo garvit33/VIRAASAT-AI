@@ -36,8 +36,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
     if (!mounted) return;
 
-    // The auth-aware router reacts to Supabase's session event and takes the
-    // user to the authenticated area without stacking duplicate routes.
+    if (!mounted) return;
+
+    final authState = ref.read(authProvider);
+    if (authState.isAuthenticated && authState.errorMessage == null) {
+      context.go('/artisan');
+    }
   }
 
   @override

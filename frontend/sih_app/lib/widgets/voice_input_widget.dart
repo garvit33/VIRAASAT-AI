@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:audioplayers/audioplayers.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:record/record.dart';
@@ -88,9 +89,12 @@ class _VoiceInputWidgetState extends State<VoiceInputWidget> {
     return path;
   }
 
+  // ============================================================
+  // RECORD
+  // ============================================================
+
   Future<void> _startRecording() async {
     try {
-      // Stop any currently playing audio.
       await _stopPlayback();
 
       final hasPermission = await _recorder.hasPermission();
@@ -104,14 +108,16 @@ class _VoiceInputWidgetState extends State<VoiceInputWidget> {
 
       final cacheDirectory = await _getCacheDirectory();
 
+      // IMPORTANT:
+      // Encoder is WAV, so the file extension must also be .wav.
       final path =
-          '$cacheDirectory/voice_${DateTime.now().microsecondsSinceEpoch}.m4a';
+          '$cacheDirectory/voice_${DateTime.now().microsecondsSinceEpoch}.wav';
 
       await _recorder.start(
         const RecordConfig(
-          encoder: AudioEncoder.aacLc,
-          bitRate: 128000,
-          sampleRate: 44100,
+          encoder: AudioEncoder.wav,
+          sampleRate: 16000,
+          numChannels: 1,
         ),
         path: path,
       );
@@ -126,7 +132,9 @@ class _VoiceInputWidgetState extends State<VoiceInputWidget> {
         _duration = Duration.zero;
         _position = Duration.zero;
       });
-    } catch (_) {
+    } catch (e) {
+      debugPrint('START RECORDING ERROR: $e');
+
       if (!mounted) return;
 
       _showMessage('Could not start recording.');
@@ -196,29 +204,7 @@ class _VoiceInputWidgetState extends State<VoiceInputWidget> {
         return;
       }
 
-      if (!mounted) return;
-
-      setState(() {
-        _recordingPath = path;
-        _hasRecording = true;
-        _isRecording = false;
-        _isPlaying = false;
-        _duration = Duration.zero;
-        _position = Duration.zero;
-      });
-
-      // Load the recorded file so playback is ready.
-      await _audioPlayer.setSource(DeviceFileSource(path));
-
-      // Duration may be available after loading the source.
-      final duration = await _audioPlayer.getDuration();
-
-      if (!mounted) return;
-
-      setState(() {
-        _duration = duration ?? Duration.zero;
-        _position = Duration.zero;
-      });
+      await _prepareAudioFile(file);
     } catch (e) {
       debugPrint('VOICE RECORDING ERROR: $e');
 
@@ -233,6 +219,110 @@ class _VoiceInputWidgetState extends State<VoiceInputWidget> {
     }
   }
 
+  // ============================================================
+  // UPLOAD AUDIO
+  // ============================================================
+
+  Future<void> _pickAudioFile() async {
+    try {
+      await _stopPlayback();
+
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: [
+          'wav',
+          'mp3',
+          'm4a',
+          'aac',
+          'ogg',
+          'webm',
+        ],
+        withData: false,
+      );
+
+      if (result == null || result.files.single.path == null) {
+        return;
+      }
+
+      final path = result.files.single.path!;
+      final file = File(path);
+
+      if (!await file.exists()) {
+        _showMessage('Selected audio file could not be found.');
+        return;
+      }
+
+      final size = await file.length();
+
+      if (size == 0) {
+        _showMessage('The selected audio file is empty.');
+        return;
+      }
+
+      debugPrint('===== AUDIO FILE UPLOADED =====');
+      debugPrint('Path: $path');
+      debugPrint('Size: $size bytes');
+      debugPrint('================================');
+
+      await _prepareAudioFile(file);
+    } catch (e) {
+      debugPrint('AUDIO PICKER ERROR: $e');
+
+      if (mounted) {
+        _showMessage('Could not select the audio file.');
+      }
+    }
+  }
+
+  // ============================================================
+  // COMMON AUDIO PREVIEW
+  // ============================================================
+
+  Future<void> _prepareAudioFile(File file) async {
+    try {
+      await _stopPlayback();
+
+      setState(() {
+        _recordingPath = file.path;
+        _hasRecording = true;
+        _isRecording = false;
+        _isPlaying = false;
+        _duration = Duration.zero;
+        _position = Duration.zero;
+      });
+
+      await _audioPlayer.setSource(
+        DeviceFileSource(file.path),
+      );
+
+      final duration = await _audioPlayer.getDuration();
+
+      if (!mounted) return;
+
+      setState(() {
+        _duration = duration ?? Duration.zero;
+        _position = Duration.zero;
+      });
+    } catch (e) {
+      debugPrint('AUDIO PREVIEW ERROR: $e');
+
+      if (!mounted) return;
+
+      setState(() {
+        _hasRecording = false;
+        _isRecording = false;
+      });
+
+      _showMessage(
+        'This audio file could not be played. Please choose another file.',
+      );
+    }
+  }
+
+  // ============================================================
+  // PLAYBACK
+  // ============================================================
+
   Future<void> _togglePlayback() async {
     try {
       if (_recordingPath == null) {
@@ -242,14 +332,14 @@ class _VoiceInputWidgetState extends State<VoiceInputWidget> {
       final file = File(_recordingPath!);
 
       if (!await file.exists()) {
-        _showMessage('Recording file is no longer available.');
+        _showMessage('Audio file is no longer available.');
         return;
       }
 
       final size = await file.length();
 
       if (size == 0) {
-        _showMessage('The recording is empty.');
+        _showMessage('The audio file is empty.');
         return;
       }
 
@@ -265,7 +355,6 @@ class _VoiceInputWidgetState extends State<VoiceInputWidget> {
         return;
       }
 
-      // If playback reached the end, start again from the beginning.
       if (_duration > Duration.zero && _position >= _duration) {
         await _audioPlayer.seek(Duration.zero);
       }
@@ -286,7 +375,7 @@ class _VoiceInputWidgetState extends State<VoiceInputWidget> {
         _isPlaying = false;
       });
 
-      _showMessage('Could not play the recording.');
+      _showMessage('Could not play the audio.');
     }
   }
 
@@ -305,6 +394,64 @@ class _VoiceInputWidgetState extends State<VoiceInputWidget> {
     }
   }
 
+  // ============================================================
+  // USE AUDIO
+  // ============================================================
+
+  Future<void> _useRecording() async {
+    try {
+      if (_recordingPath == null) {
+        return;
+      }
+
+      await _stopPlayback();
+
+      final file = File(_recordingPath!);
+
+      if (!await file.exists()) {
+        if (mounted) {
+          _showMessage('Audio file is no longer available.');
+        }
+        return;
+      }
+
+      final size = await file.length();
+
+      debugPrint('===== AUDIO SENT TO AI =====');
+      debugPrint('Path: ${file.path}');
+      debugPrint('Exists: true');
+      debugPrint('Size: $size bytes');
+      debugPrint('============================');
+
+      if (size == 0) {
+        if (mounted) {
+          _showMessage('The audio file is empty.');
+        }
+        return;
+      }
+
+      // Pass the local file to the parent.
+      widget.onAudioRecorded(file);
+
+      if (!mounted) return;
+
+      setState(() {
+        _hasRecording = true;
+        _isPlaying = false;
+      });
+    } catch (e) {
+      debugPrint('USE AUDIO ERROR: $e');
+
+      if (mounted) {
+        _showMessage('Could not use this audio.');
+      }
+    }
+  }
+
+  // ============================================================
+  // CANCEL / REMOVE
+  // ============================================================
+
   Future<void> _cancelRecording() async {
     try {
       if (_isRecording) {
@@ -312,7 +459,13 @@ class _VoiceInputWidgetState extends State<VoiceInputWidget> {
       }
 
       await _stopPlayback();
-      await _deleteLocalRecording();
+
+      // Don't delete files selected from outside the app.
+      // Only delete recordings created in our cache directory.
+      if (_recordingPath != null &&
+          _recordingPath!.contains('voice_')) {
+        await _deleteLocalRecording();
+      }
 
       if (!mounted) return;
 
@@ -340,7 +493,11 @@ class _VoiceInputWidgetState extends State<VoiceInputWidget> {
 
   Future<void> _recordAgain() async {
     await _stopPlayback();
-    await _deleteLocalRecording();
+
+    if (_recordingPath != null &&
+        _recordingPath!.contains('voice_')) {
+      await _deleteLocalRecording();
+    }
 
     if (!mounted) return;
 
@@ -354,59 +511,6 @@ class _VoiceInputWidgetState extends State<VoiceInputWidget> {
     });
 
     await _startRecording();
-  }
-
-  Future<void> _useRecording() async {
-    try {
-      if (_recordingPath == null) {
-        return;
-      }
-
-      await _stopPlayback();
-
-      final file = File(_recordingPath!);
-
-      if (!await file.exists()) {
-        if (mounted) {
-          _showMessage('Recording file is no longer available.');
-        }
-        return;
-      }
-
-      final size = await file.length();
-
-      debugPrint('===== AUDIO SENT TO AI =====');
-      debugPrint('Path: ${file.path}');
-      debugPrint('Exists: true');
-      debugPrint('Size: $size bytes');
-      debugPrint('============================');
-
-      if (size == 0) {
-        if (mounted) {
-          _showMessage('The recording is empty.');
-        }
-        return;
-      }
-
-      // IMPORTANT:
-      // Pass the SAME local File to the parent that we just played.
-      //
-      // No Supabase upload happens here.
-      widget.onAudioRecorded(file);
-
-      if (!mounted) return;
-
-      setState(() {
-        _hasRecording = true;
-        _isPlaying = false;
-      });
-    } catch (e) {
-      debugPrint('USE RECORDING ERROR: $e');
-
-      if (mounted) {
-        _showMessage('Could not use this recording.');
-      }
-    }
   }
 
   Future<void> _deleteLocalRecording() async {
@@ -425,6 +529,10 @@ class _VoiceInputWidgetState extends State<VoiceInputWidget> {
     }
   }
 
+  // ============================================================
+  // UI HELPERS
+  // ============================================================
+
   void _showMessage(String message) {
     if (!mounted) return;
 
@@ -436,8 +544,11 @@ class _VoiceInputWidgetState extends State<VoiceInputWidget> {
   }
 
   String _formatDuration(Duration duration) {
-    final minutes = duration.inMinutes.remainder(60).toString().padLeft(2, '0');
-    final seconds = duration.inSeconds.remainder(60).toString().padLeft(2, '0');
+    final minutes =
+        duration.inMinutes.remainder(60).toString().padLeft(2, '0');
+
+    final seconds =
+        duration.inSeconds.remainder(60).toString().padLeft(2, '0');
 
     return '$minutes:$seconds';
   }
@@ -485,9 +596,10 @@ class _VoiceInputWidgetState extends State<VoiceInputWidget> {
 
         const SizedBox(height: 16),
 
-        // ---------------------------------------------------------------
-        // IDLE STATE
-        // ---------------------------------------------------------------
+        // ============================================================
+        // IDLE
+        // ============================================================
+
         if (!isRecording && !hasRecording)
           Container(
             padding: const EdgeInsets.all(18),
@@ -505,7 +617,7 @@ class _VoiceInputWidgetState extends State<VoiceInputWidget> {
                 const SizedBox(height: 10),
 
                 const Text(
-                  'Record your voice description',
+                  'Add a voice description',
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w600,
@@ -515,8 +627,7 @@ class _VoiceInputWidgetState extends State<VoiceInputWidget> {
                 const SizedBox(height: 6),
 
                 const Text(
-                  'Speak naturally about the craft, material, '
-                  'technique or anything useful for AI.',
+                  'Record your voice or upload an existing audio file.',
                   textAlign: TextAlign.center,
                 ),
 
@@ -531,13 +642,26 @@ class _VoiceInputWidgetState extends State<VoiceInputWidget> {
                     label: const Text('Start Recording'),
                   ),
                 ),
+
+                const SizedBox(height: 8),
+
+                SizedBox(
+                  height: 50,
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: _pickAudioFile,
+                    icon: const Icon(Icons.upload_file_rounded),
+                    label: const Text('Upload Audio'),
+                  ),
+                ),
               ],
             ),
           ),
 
-        // ---------------------------------------------------------------
-        // RECORDING STATE
-        // ---------------------------------------------------------------
+        // ============================================================
+        // RECORDING
+        // ============================================================
+
         if (isRecording)
           Container(
             padding: const EdgeInsets.all(18),
@@ -594,9 +718,10 @@ class _VoiceInputWidgetState extends State<VoiceInputWidget> {
             ),
           ),
 
-        // ---------------------------------------------------------------
-        // RECORDED / PREVIEW STATE
-        // ---------------------------------------------------------------
+        // ============================================================
+        // AUDIO PREVIEW
+        // ============================================================
+
         if (!isRecording && hasRecording)
           Container(
             padding: const EdgeInsets.all(18),
@@ -630,9 +755,7 @@ class _VoiceInputWidgetState extends State<VoiceInputWidget> {
 
                 const SizedBox(height: 14),
 
-                // ---------------------------------------------------------
                 // AUDIO PLAYER
-                // ---------------------------------------------------------
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
@@ -659,7 +782,10 @@ class _VoiceInputWidgetState extends State<VoiceInputWidget> {
                         child: Slider(
                           value: _duration.inMilliseconds > 0
                               ? _position.inMilliseconds
-                                  .clamp(0, _duration.inMilliseconds)
+                                  .clamp(
+                                    0,
+                                    _duration.inMilliseconds,
+                                  )
                                   .toDouble()
                               : 0,
                           max: _duration.inMilliseconds > 0
@@ -702,9 +828,6 @@ class _VoiceInputWidgetState extends State<VoiceInputWidget> {
 
                 const SizedBox(height: 14),
 
-                // ---------------------------------------------------------
-                // AI CONFIRMATION
-                // ---------------------------------------------------------
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
@@ -735,9 +858,6 @@ class _VoiceInputWidgetState extends State<VoiceInputWidget> {
 
                 const SizedBox(height: 14),
 
-                // ---------------------------------------------------------
-                // RECORD AGAIN
-                // ---------------------------------------------------------
                 SizedBox(
                   height: 48,
                   width: double.infinity,
@@ -750,9 +870,18 @@ class _VoiceInputWidgetState extends State<VoiceInputWidget> {
 
                 const SizedBox(height: 8),
 
-                // ---------------------------------------------------------
-                // REMOVE
-                // ---------------------------------------------------------
+                SizedBox(
+                  height: 48,
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: _pickAudioFile,
+                    icon: const Icon(Icons.upload_file_rounded),
+                    label: const Text('Choose Different Audio'),
+                  ),
+                ),
+
+                const SizedBox(height: 8),
+
                 SizedBox(
                   height: 48,
                   width: double.infinity,
@@ -764,9 +893,6 @@ class _VoiceInputWidgetState extends State<VoiceInputWidget> {
 
                 const SizedBox(height: 8),
 
-                // ---------------------------------------------------------
-                // USE RECORDING
-                // ---------------------------------------------------------
                 SizedBox(
                   height: 50,
                   width: double.infinity,

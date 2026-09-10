@@ -1,41 +1,150 @@
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'dart:async';
+
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
 
 import '../models/user.dart';
 import 'auth_repository.dart';
 
 class SupabaseAuthRepository implements AuthRepository {
-  final SupabaseClient _client = Supabase.instance.client;
+  static const String _baseUrl =
+      'https://viraasat-ai-api.vercel.app';
+
+  static const String _tokenKey = 'app_session_token';
+
+  final FlutterSecureStorage _storage =
+      const FlutterSecureStorage();
+
+  final StreamController<AppUser?> _authController =
+      StreamController<AppUser?>.broadcast();
 
   @override
-  Stream<AppUser?> get authStateChanges => _client.auth.onAuthStateChange.map(
-    (event) => event.session == null ? null : _mapUser(event.session!.user),
-  );
+  Stream<AppUser?> get authStateChanges =>
+      _authController.stream;
 
-  AppUser _mapUser(User user) {
-    final metadata = user.userMetadata ?? {};
+  Map<String, String> get _jsonHeaders => {
+        'Content-Type': 'application/json',
+      };
 
+  Future<Map<String, dynamic>> _handleResponse(
+    http.Response response,
+  ) async {
+    dynamic decoded;
+
+    if (response.body.isNotEmpty) {
+      try {
+        decoded = jsonDecode(response.body);
+      } catch (_) {
+        decoded = response.body;
+      }
+    }
+
+    if (response.statusCode >= 200 &&
+        response.statusCode < 300) {
+      if (decoded is Map<String, dynamic>) {
+        return decoded;
+      }
+
+      return {};
+    }
+
+    String message = 'Request failed';
+
+    if (decoded is Map<String, dynamic>) {
+      final detail = decoded['detail'];
+
+      if (detail is String) {
+        message = detail;
+      } else if (detail != null) {
+        message = detail.toString();
+      }
+    } else if (decoded != null) {
+      message = decoded.toString();
+    }
+
+    throw Exception(message);
+  }
+
+  AppUser _mapAccount(Map<String, dynamic> account) {
     return AppUser(
-      id: user.id,
-      name: metadata['name']?.toString() ?? '',
-      email: user.email ?? '',
-      role: metadata['role']?.toString() ?? 'artisan',
-      language: metadata['language']?.toString() ?? 'English',
-      craft: metadata['craft']?.toString() ?? '',
-      origin: metadata['origin']?.toString() ?? '',
-      bio: metadata['bio']?.toString() ?? '',
-      profileImageUrl: metadata['profile_image_url']?.toString(),
+      id: account['id']?.toString() ?? '',
+      name: account['display_name']?.toString() ?? '',
+      email: account['email']?.toString() ?? '',
+      role: account['role']?.toString() ?? '',
+      language: 'English',
     );
+  }
+
+  Future<void> _saveToken(String token) async {
+    await _storage.write(
+      key: _tokenKey,
+      value: token,
+    );
+  }
+
+  Future<String?> getAccessToken() async {
+    return _storage.read(key: _tokenKey);
+  }
+
+  Future<void> _clearToken() async {
+    await _storage.delete(key: _tokenKey);
+  }
+
+  Future<Map<String, String>> _authHeaders() async {
+    final token = await getAccessToken();
+
+    if (token == null || token.isEmpty) {
+      return {};
+    }
+
+    return {
+      'Authorization': 'Bearer $token',
+    };
   }
 
   @override
   Future<AppUser?> getCurrentUser() async {
-    final user = _client.auth.currentUser;
+    final token = await getAccessToken();
 
-    if (user == null) {
+    if (token == null || token.isEmpty) {
+      _authController.add(null);
       return null;
     }
 
-    return _mapUser(user);
+    try {
+      final response = await http
+    .get(
+      Uri.parse('$_baseUrl/api/auth/me'),
+      headers: {
+        ..._jsonHeaders,
+        'Authorization': 'Bearer $token',
+      },
+    )
+    .timeout(
+      const Duration(seconds: 15),
+    );
+
+      final data = await _handleResponse(response);
+
+      final account = data['account'];
+
+      if (account is! Map<String, dynamic>) {
+        await _clearToken();
+        _authController.add(null);
+        return null;
+      }
+
+      final user = _mapAccount(account);
+
+      _authController.add(user);
+
+      return user;
+    } catch (_) {
+      await _clearToken();
+      _authController.add(null);
+      return null;
+    }
   }
 
   @override
@@ -43,54 +152,77 @@ class SupabaseAuthRepository implements AuthRepository {
     required String email,
     required String password,
   }) async {
-    final response = await _client.auth.signInWithPassword(
-      email: email,
-      password: password,
+    final response = await http.post(
+      Uri.parse('$_baseUrl/api/auth/login'),
+      headers: _jsonHeaders,
+      body: jsonEncode({
+        'role': 'seller',
+        'identifier': email.trim(),
+        'password': password,
+      }),
     );
 
-    final user = response.user;
+    final data = await _handleResponse(response);
 
-    if (user == null) {
-      throw Exception('Login failed.');
+    final token = data['access_token']?.toString();
+
+    if (token == null || token.isEmpty) {
+      throw Exception('Login succeeded but no session token was returned.');
     }
 
-    return _mapUser(user);
+    await _saveToken(token);
+
+    final account = data['account'];
+
+    if (account is! Map<String, dynamic>) {
+      throw Exception('Login succeeded but account data was missing.');
+    }
+
+    final user = _mapAccount(account);
+
+    _authController.add(user);
+
+    return user;
   }
 
   @override
   Future<AppUser> register({
     required String name,
+    required String phone,
     required String email,
     required String password,
     required String role,
     required String language,
   }) async {
-    final response = await _client.auth.signUp(
-      email: email,
-      password: password,
-      data: {
-        'name': name,
-        'role': role,
-        'language': language,
-        'craft': '',
-        'origin': '',
-        'bio': '',
-      },
+    final response = await http.post(
+      Uri.parse('$_baseUrl/api/auth/signup'),
+      headers: _jsonHeaders,
+      body: jsonEncode({
+        'role': 'seller',
+        'display_name': name.trim(),
+        'phone': phone.trim(),
+        'email': email.trim().isEmpty ? null : email.trim(),
+        'password': password,
+      }),
     );
 
-    final user = response.user;
+    final data = await _handleResponse(response);
+    final token = data['access_token']?.toString();
 
-    if (user == null) {
-      throw Exception('Registration failed.');
+    if (token == null || token.isEmpty) {
+      throw Exception('Signup succeeded but no session token was returned.');
     }
 
-    return AppUser(
-      id: user.id,
-      name: name,
-      email: email,
-      role: role,
-      language: language,
-    );
+    await _saveToken(token);
+
+    final account = data['account'];
+    if (account is! Map<String, dynamic>) {
+      throw Exception('Signup succeeded but account data was missing.');
+    }
+
+    final user = _mapAccount(account);
+    _authController.add(user);
+    return user;
   }
 
   @override
@@ -101,36 +233,112 @@ class SupabaseAuthRepository implements AuthRepository {
     required String bio,
     required String language,
   }) async {
-    final currentUser = _client.auth.currentUser;
+    final headers = await _authHeaders();
 
-    if (currentUser == null) {
-      throw Exception('No authenticated user found.');
+    if (!headers.containsKey('Authorization')) {
+      throw Exception('You are not authenticated.');
     }
 
-    final response = await _client.auth.updateUser(
-      UserAttributes(
-        data: {
-          ...?currentUser.userMetadata,
-          'name': name,
-          'craft': craft,
-          'origin': origin,
-          'bio': bio,
-          'language': language,
-        },
-      ),
+    final response = await http.patch(
+      Uri.parse('$_baseUrl/api/seller/profile'),
+      headers: {
+        ..._jsonHeaders,
+        ...headers,
+      },
+      body: jsonEncode({
+        'artisan_name': name,
+        'craft_type': craft,
+        'location': origin,
+        'preferred_language': _languageCode(language),
+      }),
     );
 
-    final user = response.user;
+    final data = await _handleResponse(response);
 
-    if (user == null) {
-      throw Exception('Profile update failed.');
+    final account = await _accountFromCurrentSession();
+
+    return AppUser(
+      id: account.id,
+      name: data['artisan_name']?.toString() ?? name,
+      email: account.email,
+      role: account.role,
+      language: language,
+      craft: data['craft_type']?.toString() ?? craft,
+      origin: data['location']?.toString() ?? origin,
+      bio: bio,
+    );
+  }
+
+  Future<AppUser> _accountFromCurrentSession() async {
+    final token = await getAccessToken();
+
+    if (token == null || token.isEmpty) {
+      throw Exception('No authenticated session.');
     }
 
-    return _mapUser(user);
+    final response = await http.get(
+      Uri.parse('$_baseUrl/api/auth/me'),
+      headers: {
+        ..._jsonHeaders,
+        'Authorization': 'Bearer $token',
+      },
+    );
+
+    final data = await _handleResponse(response);
+
+    final account = data['account'];
+
+    if (account is! Map<String, dynamic>) {
+      throw Exception('Account information not found.');
+    }
+
+    return _mapAccount(account);
+  }
+
+  String _languageCode(String language) {
+    switch (language.toLowerCase()) {
+      case 'hindi':
+        return 'hi';
+      case 'gujarati':
+        return 'gu';
+      case 'marathi':
+        return 'mr';
+      case 'tamil':
+        return 'ta';
+      case 'telugu':
+        return 'te';
+      case 'kannada':
+        return 'kn';
+      case 'bengali':
+        return 'bn';
+      case 'punjabi':
+        return 'pa';
+      default:
+        return 'en';
+    }
   }
 
   @override
   Future<void> logout() async {
-    await _client.auth.signOut();
+    final token = await getAccessToken();
+
+    try {
+      if (token != null && token.isNotEmpty) {
+        await http.post(
+          Uri.parse('$_baseUrl/api/auth/logout'),
+          headers: {
+            ..._jsonHeaders,
+            'Authorization': 'Bearer $token',
+          },
+        );
+      }
+    } finally {
+      await _clearToken();
+      _authController.add(null);
+    }
+  }
+
+  void dispose() {
+    _authController.close();
   }
 }

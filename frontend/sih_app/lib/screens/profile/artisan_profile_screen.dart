@@ -145,14 +145,8 @@ class _ProfileHeader extends StatelessWidget {
             backgroundColor: AppColors.surface,
             backgroundImage: imageUrl != null && imageUrl.isNotEmpty
                 ? NetworkImage(imageUrl)
-                : null,
-            child: imageUrl == null || imageUrl.isEmpty
-                ? const Icon(
-                    Icons.person_outline,
-                    size: 42,
-                    color: AppColors.primary,
-                  )
-                : null,
+                : const AssetImage('assets/images/artisan_profile.png'),
+            child: null,
           ),
           const SizedBox(height: 12),
           Text(

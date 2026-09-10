@@ -15,6 +15,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
   final _formKey = GlobalKey<FormState>();
 
   final _nameController = TextEditingController();
+  final _phoneController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
 
@@ -23,6 +24,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
   @override
   void dispose() {
     _nameController.dispose();
+    _phoneController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
@@ -33,9 +35,10 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
 
     await ref.read(authProvider.notifier).register(
           name: _nameController.text.trim(),
+          phone: _phoneController.text.trim(),
           email: _emailController.text.trim(),
           password: _passwordController.text,
-          role: 'artisan',
+          role: 'seller',
           language: _language,
         );
 
@@ -72,7 +75,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                 const SizedBox(height: 8),
 
                 const Text(
-                  'Create your artisan account',
+                  'Create your seller account',
                 ),
 
                 const SizedBox(height: 32),
@@ -88,6 +91,25 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                       return 'Enter your name';
                     }
 
+                    return null;
+                  },
+                ),
+
+                const SizedBox(height: 16),
+
+                TextFormField(
+                  controller: _phoneController,
+                  keyboardType: TextInputType.phone,
+                  maxLength: 10,
+                  decoration: const InputDecoration(
+                    labelText: 'Phone Number',
+                    prefixIcon: Icon(Icons.phone_outlined),
+                  ),
+                  validator: (value) {
+                    final phone = value?.trim() ?? '';
+                    if (!RegExp(r'^[6-9]\d{9}$').hasMatch(phone)) {
+                      return 'Enter a valid 10-digit phone number';
+                    }
                     return null;
                   },
                 ),
@@ -128,8 +150,8 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                       return 'Enter a password';
                     }
 
-                    if (value.length < 6) {
-                      return 'Password must be at least 6 characters';
+                    if (value.length < 8) {
+                      return 'Password must be at least 8 characters';
                     }
 
                     return null;

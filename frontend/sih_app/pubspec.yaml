@@ -38,7 +38,11 @@ dependencies:
   go_router: ^18.0.0
   dio: ^5.11.0
   image_picker: ^1.2.3
+  image: ^4.5.4
   http: ^1.6.0
+  http_parser: ^4.1.2
+  flutter_secure_storage: ^9.2.4
+  file_picker: ^10.3.3
   supabase_flutter: ^2.17.2
   record: ^7.1.1
   audioplayers: 6.5.0
@@ -66,7 +70,7 @@ flutter:
 
   assets:
     - assets/images/app_logo.png
-
+    - assets/images/artisan_profile.png
 
 flutter_launcher_icons:
   android: true

@@ -297,7 +297,11 @@ class _RecentProduct extends StatelessWidget {
         backgroundColor: AppColors.primaryLight,
         child: Icon(Icons.inventory_2_outlined, color: AppColors.primary),
       ),
-      title: Text(product.craftTitle.isEmpty ? 'Untitled product' : product.craftTitle),
+      title: Text(
+        product.craftTitle?.trim().isNotEmpty == true
+            ? product.craftTitle!.trim()
+            : 'Untitled product',
+      ),
       subtitle: Text(
         product.status == 'published'
             ? 'Published • ${product.availableStock} in stock'
@@ -450,10 +454,10 @@ class _Avatar extends StatelessWidget {
     return CircleAvatar(
       radius: radius,
       backgroundColor: AppColors.surface,
-      backgroundImage: url != null && url.isNotEmpty ? NetworkImage(url) : null,
-      child: url == null || url.isEmpty
-          ? Icon(Icons.person_outline, size: radius, color: AppColors.primary)
-          : null,
+      backgroundImage: url != null && url.isNotEmpty
+          ? NetworkImage(url)
+          : const AssetImage('assets/images/artisan_profile.png'),
+      child: null,
     );
   }
 }

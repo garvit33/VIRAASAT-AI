@@ -36,10 +36,10 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
 
       final matchesSearch =
           query.isEmpty ||
-          product.craftTitle.toLowerCase().contains(query) ||
+          (product.craftTitle ?? product.title).toLowerCase().contains(query) ||
           product.category.toLowerCase().contains(query) ||
           (product.artisanLocation ?? '').toLowerCase().contains(query) ||
-          product.primaryMaterial.toLowerCase().contains(query);
+          (product.primaryMaterial ?? '').toLowerCase().contains(query);
 
       if (!matchesSearch) {
         return false;

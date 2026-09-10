@@ -26,9 +26,9 @@ class ProductCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (product.imageUrl != null)
+            if (product.imageUrl.isNotEmpty)
               Image.network(
-                product.imageUrl!,
+                product.imageUrl,
                 height: 150,
                 width: double.infinity,
                 fit: BoxFit.cover,
@@ -42,7 +42,7 @@ class ProductCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    product.craftTitle.isEmpty ? 'Untitled product' : product.craftTitle,
+                    (product.craftTitle ?? product.title).isEmpty ? 'Untitled product' : (product.craftTitle ?? product.title),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontWeight: FontWeight.bold),
