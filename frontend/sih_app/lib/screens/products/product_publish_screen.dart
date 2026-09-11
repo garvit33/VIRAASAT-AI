@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import '../../core/theme/app_colors.dart';
 import '../../providers/add_product_provider.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/product_provider.dart';
+
 
 class ProductPublishScreen extends ConsumerWidget {
   const ProductPublishScreen({super.key});
@@ -426,73 +428,101 @@ class ProductPublishScreen extends ConsumerWidget {
   // ═══════════════════════════════════════════════
 
   Widget _buildPublishButton(
-    BuildContext context,
-    WidgetRef ref,
-    AddProductState product,
-  ) {
-    final isPublishing = product.isPublishing;
+  BuildContext context,
+  WidgetRef ref,
+  AddProductState product,
+) {
+  final isPublishing = product.isPublishing;
 
-    return SizedBox(
-      width: double.infinity,
-      child: ElevatedButton.icon(
-        onPressed: isPublishing
-            ? null
-            : () async {
-                final user = ref.read(authProvider).user;
-                final success = user != null &&
-                    await ref.read(addProductProvider.notifier).saveProduct(
-                      artisanId: user.id,
-                      artisanName: user.name,
-                    );
+  return SizedBox(
+    width: double.infinity,
+    child: ElevatedButton.icon(
+      onPressed: isPublishing
+          ? null
+          : () async {
+              final user = ref.read(authProvider).user;
 
-                if (!context.mounted) {
-                  return;
-                }
+              final success = user != null &&
+                  await ref
+                      .read(addProductProvider.notifier)
+                      .saveProduct(
+                        // user.id is the accounts.id.
+                        // add_product_provider.dart will use it
+                        // to find the real artisans.id.
+                        artisanId: user.id,
 
-                if (success) {
-                  ScaffoldMessenger.of(context)
-                    ..hideCurrentSnackBar()
-                    ..showSnackBar(
-                      const SnackBar(
-                        content: Text('Product published successfully!'),
+                        // Use the logged-in user's name.
+                        artisanName: user.name,
+                      );
+
+              if (!context.mounted) {
+                return;
+              }
+
+              if (success) {
+                // Refresh the dashboard/catalog immediately after publishing.
+                ref.invalidate(productsProvider);
+
+                ScaffoldMessenger.of(context)
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Product published successfully!',
                       ),
-                    );
+                    ),
+                  );
 
-                  context.go('/artisan');
-                } else {
-                  final error = ref.read(addProductProvider).errorMessage;
+                context.go('/artisan');
+              } else {
+                final error =
+                    ref.read(addProductProvider).errorMessage;
 
-                  ScaffoldMessenger.of(context)
-                    ..hideCurrentSnackBar()
-                    ..showSnackBar(
-                      SnackBar(
-                        content: Text(error ?? 'Failed to publish product.'),
+                ScaffoldMessenger.of(context)
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        error ?? 'Failed to publish product.',
                       ),
-                    );
-                }
-              },
-        icon: isPublishing
-            ? const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                    ),
+                  );
+              }
+            },
+      icon: isPublishing
+          ? const SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                valueColor:
+                    AlwaysStoppedAnimation<Color>(
+                  Colors.white,
                 ),
-              )
-            : const Icon(Icons.publish_outlined),
-        label: Text(isPublishing ? 'Publishing...' : 'Publish on Viraasat'),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.primary,
-          foregroundColor: Colors.white,
-          disabledBackgroundColor: AppColors.primary.withValues(alpha: 0.6),
-          disabledForegroundColor: Colors.white,
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
+              ),
+            )
+          : const Icon(
+              Icons.publish_outlined,
+            ),
+      label: Text(
+        isPublishing
+            ? 'Publishing...'
+            : 'Publish on Viraasat',
+      ),
+      style: ElevatedButton.styleFrom(
+        backgroundColor: AppColors.primary,
+        foregroundColor: Colors.white,
+        disabledBackgroundColor:
+            AppColors.primary.withValues(alpha: 0.6),
+        disabledForegroundColor: Colors.white,
+        padding: const EdgeInsets.symmetric(
+          vertical: 16,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
         ),
       ),
-    );
-  }
+    ),
+  );
+}
 }

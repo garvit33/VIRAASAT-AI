@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../models/generated_listing.dart';
 import '../services/ai_catalog_api_service.dart';
 
@@ -25,3 +27,8 @@ class AiCatalogRepository {
     );
   }
 }
+
+
+final aiCatalogRepositoryProvider = Provider<AiCatalogRepository>((ref) {
+  return AiCatalogRepository();
+});

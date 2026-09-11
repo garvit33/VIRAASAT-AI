@@ -34,6 +34,8 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
   final _locationController = TextEditingController();
   final _priceController = TextEditingController();
   final _stockController = TextEditingController();
+  final _secondaryMaterialsController = TextEditingController();
+  final _tagsController = TextEditingController();
 
   final _languages = const [
     'Hindi',
@@ -78,6 +80,8 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
     _locationController.dispose();
     _priceController.dispose();
     _stockController.dispose();
+    _secondaryMaterialsController.dispose();
+    _tagsController.dispose();
 
     super.dispose();
   }
@@ -139,6 +143,14 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
       _stockController,
       state.stockQuantity.toString(),
     );
+    _setText(
+      _secondaryMaterialsController,
+      state.secondaryMaterials.join(', '),
+    );
+    _setText(
+      _tagsController,
+      state.tags.join(', '),
+    );
   }
 
   void _setText(TextEditingController controller, String value) {
@@ -161,6 +173,22 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
     );
     notifier.setStockQuantity(
       int.tryParse(_stockController.text.trim()) ?? 0,
+    );
+
+    notifier.setSecondaryMaterials(
+      _secondaryMaterialsController.text
+          .split(',')
+          .map((value) => value.trim())
+          .where((value) => value.isNotEmpty)
+          .toList(),
+    );
+
+    notifier.setTags(
+      _tagsController.text
+          .split(',')
+          .map((value) => value.trim())
+          .where((value) => value.isNotEmpty)
+          .toList(),
     );
   }
 
@@ -614,6 +642,8 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
   Widget _buildDetailsStep(
     AddProductState state,
   ) {
+    final hasVoice = state.audioFile != null;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -625,11 +655,15 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
         const SizedBox(height: 6),
 
         const Text(
-          'Everything below is editable. Make any changes before review.',
+          'Review the AI result, refine the details, and make the listing yours.',
           style: AppTextStyles.bodySecondary,
         ),
 
         const SizedBox(height: 18),
+
+        _buildMediaSummary(state, hasVoice),
+
+        const SizedBox(height: 16),
 
         if (state.aiConfidence != null ||
             state.aiWarnings.isNotEmpty)
@@ -638,145 +672,383 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
             decoration: BoxDecoration(
               color: AppColors.primaryLight,
               borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: AppColors.primary.withValues(alpha: 0.15),
+              ),
             ),
             child: Row(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Icon(
                   Icons.auto_awesome,
+                  color: AppColors.primary,
                 ),
-
                 const SizedBox(width: 10),
-
                 Expanded(
-                  child: Text(
-                    state.aiConfidence == null
-                        ? 'AI listing generated. Please review the details.'
-                        : 'AI confidence: '
-                            '${(state.aiConfidence! * 100).toStringAsFixed(0)}%',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        state.aiConfidence == null
+                            ? 'AI listing generated'
+                            : 'AI confidence: '
+                                '${(state.aiConfidence! * 100).toStringAsFixed(0)}%',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      if (state.aiWarnings.isNotEmpty) ...[
+                        const SizedBox(height: 5),
+                        Text(
+                          state.aiWarnings.join(' • '),
+                          style: AppTextStyles.bodySecondary,
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ],
             ),
           ),
 
-        const SizedBox(height: 16),
+        const SizedBox(height: 18),
 
-        AppTextField(
-          controller: _titleController,
-          hint: 'Product title',
-          onChanged:
-              ref.read(addProductProvider.notifier).setName,
-        ),
-
-        const SizedBox(height: 12),
-
-        AppTextField(
-          controller: _descriptionController,
-          hint: 'Product description',
-          maxLines: 5,
-          onChanged: ref
-              .read(addProductProvider.notifier)
-              .setDescription,
-        ),
-
-        const SizedBox(height: 12),
-
-        Row(
-          children: [
-            Expanded(
-              child: AppTextField(
-                controller: _materialController,
-                hint: 'Primary material',
+        _inputCard(
+          icon: Icons.edit_outlined,
+          title: 'Basic listing details',
+          child: Column(
+            children: [
+              AppTextField(
+                controller: _titleController,
+                hint: 'Product title',
+                onChanged:
+                    ref.read(addProductProvider.notifier).setName,
+              ),
+              const SizedBox(height: 12),
+              AppTextField(
+                controller: _descriptionController,
+                hint: 'Product description',
+                maxLines: 5,
                 onChanged: ref
                     .read(addProductProvider.notifier)
-                    .setMaterial,
+                    .setDescription,
               ),
-            ),
-
-            const SizedBox(width: 10),
-
-            Expanded(
-              child: AppTextField(
-                controller: _techniqueController,
-                hint: 'Technique',
-                onChanged: ref
-                    .read(addProductProvider.notifier)
-                    .setCraftTechnique,
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
 
-        const SizedBox(height: 12),
+        const SizedBox(height: 14),
 
-        Row(
-          children: [
-            Expanded(
-              child: AppTextField(
-                controller: _categoryController,
-                hint: 'Category',
-                onChanged: ref
-                    .read(addProductProvider.notifier)
-                    .setCategory,
+        _inputCard(
+          icon: Icons.handyman_outlined,
+          title: 'Craft details',
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: AppTextField(
+                      controller: _categoryController,
+                      hint: 'Category',
+                      onChanged: ref
+                          .read(addProductProvider.notifier)
+                          .setCategory,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: AppTextField(
+                      controller: _materialController,
+                      hint: 'Primary material',
+                      onChanged: ref
+                          .read(addProductProvider.notifier)
+                          .setMaterial,
+                    ),
+                  ),
+                ],
               ),
-            ),
-
-            const SizedBox(width: 10),
-
-            Expanded(
-              child: AppTextField(
-                controller: _locationController,
-                hint: 'Location',
-                onChanged: ref
-                    .read(addProductProvider.notifier)
-                    .setOrigin,
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: AppTextField(
+                      controller: _techniqueController,
+                      hint: 'Craft technique',
+                      onChanged: ref
+                          .read(addProductProvider.notifier)
+                          .setCraftTechnique,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: AppTextField(
+                      controller: _locationController,
+                      hint: 'Origin / location',
+                      onChanged: ref
+                          .read(addProductProvider.notifier)
+                          .setOrigin,
+                    ),
+                  ),
+                ],
               ),
-            ),
-          ],
-        ),
-
-        const SizedBox(height: 12),
-
-        Row(
-          children: [
-            Expanded(
-              child: AppTextField(
-                controller: _priceController,
-                hint: 'Price (₹)',
-                keyboardType:
-                    TextInputType.number,
+              const SizedBox(height: 12),
+              AppTextField(
+                controller: _secondaryMaterialsController,
+                hint: 'Secondary materials (comma separated)',
                 onChanged: (value) {
-                  ref
-                      .read(addProductProvider.notifier)
-                      .setPrice(
-                        double.tryParse(value),
+                  ref.read(addProductProvider.notifier).setSecondaryMaterials(
+                        value
+                            .split(',')
+                            .map((e) => e.trim())
+                            .where((e) => e.isNotEmpty)
+                            .toList(),
                       );
                 },
               ),
-            ),
+            ],
+          ),
+        ),
 
-            const SizedBox(width: 10),
+        const SizedBox(height: 14),
 
-            Expanded(
-              child: AppTextField(
-                controller: _stockController,
-                hint: 'Stock',
-                keyboardType:
-                    TextInputType.number,
+        _inputCard(
+          icon: Icons.sell_outlined,
+          title: 'Pricing & inventory',
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: AppTextField(
+                      controller: _priceController,
+                      hint: 'Selling price (₹)',
+                      keyboardType: TextInputType.number,
+                      onChanged: (value) {
+                        ref
+                            .read(addProductProvider.notifier)
+                            .setPrice(double.tryParse(value));
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: AppTextField(
+                      controller: _stockController,
+                      hint: 'Available stock',
+                      keyboardType: TextInputType.number,
+                      onChanged: (value) {
+                        ref
+                            .read(addProductProvider.notifier)
+                            .setStockQuantity(
+                              int.tryParse(value) ?? 0,
+                            );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+              if (state.suggestedPriceRange != null) ...[
+                const SizedBox(height: 10),
+                _detailRow(
+                  Icons.insights_outlined,
+                  'AI market range',
+                  state.suggestedPriceRange!,
+                ),
+              ],
+            ],
+          ),
+        ),
+
+        const SizedBox(height: 14),
+
+        _inputCard(
+          icon: Icons.local_offer_outlined,
+          title: 'Discovery',
+          child: Column(
+            children: [
+              AppTextField(
+                controller: _tagsController,
+                hint: 'Tags (comma separated)',
                 onChanged: (value) {
-                  ref
-                      .read(addProductProvider.notifier)
-                      .setStockQuantity(
-                        int.tryParse(value) ?? 0,
+                  ref.read(addProductProvider.notifier).setTags(
+                        value
+                            .split(',')
+                            .map((e) => e.trim())
+                            .where((e) => e.isNotEmpty)
+                            .toList(),
                       );
                 },
               ),
-            ),
-          ],
+              const SizedBox(height: 10),
+              _detailRow(
+                Icons.translate_outlined,
+                'Listing language',
+                state.selectedLanguage,
+              ),
+            ],
+          ),
+        ),
+
+        const SizedBox(height: 14),
+
+        _inputCard(
+          icon: Icons.record_voice_over_outlined,
+          title: 'AI voice & translation',
+          child: Column(
+            children: [
+              _detailRow(
+                Icons.mic_outlined,
+                'Voice input',
+                hasVoice
+                    ? (state.audioDuration == null
+                        ? 'Attached'
+                        : 'Attached • ${state.audioDuration}')
+                    : 'Not attached',
+              ),
+              if ((state.transcript ?? '').trim().isNotEmpty) ...[
+                const SizedBox(height: 10),
+                _detailRow(
+                  Icons.subtitles_outlined,
+                  'Transcript',
+                  state.transcript!.trim(),
+                ),
+              ],
+              if ((state.localDescription ?? '').trim().isNotEmpty) ...[
+                const SizedBox(height: 10),
+                _detailRow(
+                  Icons.language_outlined,
+                  'Local description',
+                  state.localDescription!.trim(),
+                ),
+              ],
+            ],
+          ),
         ),
       ],
     );
   }
+
+  Widget _buildMediaSummary(
+    AddProductState state,
+    bool hasVoice,
+  ) {
+    return Row(
+      children: [
+        Expanded(
+          child: _mediaStatusCard(
+            icon: Icons.image_outlined,
+            title: 'Product photo',
+            value: state.image != null ? 'Ready' : 'Missing',
+            ready: state.image != null,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: _mediaStatusCard(
+            icon: Icons.mic_none_outlined,
+            title: 'Voice story',
+            value: hasVoice ? 'Ready' : 'Optional',
+            ready: hasVoice,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _mediaStatusCard({
+    required IconData icon,
+    required String title,
+    required String value,
+    required bool ready,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: ready
+              ? AppColors.primary.withValues(alpha: 0.35)
+              : AppColors.border,
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            icon,
+            color: ready
+                ? AppColors.primary
+                : AppColors.textSecondary,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  value,
+                  style: AppTextStyles.bodySecondary,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _detailRow(
+    IconData icon,
+    String label,
+    String value,
+  ) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.background,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            icon,
+            size: 18,
+            color: AppColors.primary,
+          ),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: AppTextStyles.bodySecondary,
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  value,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    height: 1.3,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
 }
