@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/product.dart';
+import 'auth_provider.dart';
 import '../repositories/product_repository.dart';
 import '../repositories/supabase_product_repository.dart';
 
@@ -18,10 +19,17 @@ class ProductsNotifier
     extends AsyncNotifier<List<Product>> {
   @override
   Future<List<Product>> build() async {
+    final authState = ref.watch(authProvider);
+    final user = authState.user;
+
+    if (user == null) {
+      return [];
+    }
+
     final repository =
         ref.read(productRepositoryProvider);
 
-    return repository.getProducts();
+    return repository.getProductsForAccount(user.id);
   }
 
   // ------------------------------------------------------------
@@ -140,11 +148,19 @@ class ProductsNotifier
     state = const AsyncLoading();
 
     try {
+      final user =
+          ref.read(authProvider).user;
+
+      if (user == null) {
+        state = const AsyncData([]);
+        return;
+      }
+
       final repository =
           ref.read(productRepositoryProvider);
 
       final products =
-          await repository.getProducts();
+          await repository.getProductsForAccount(user.id);
 
       state = AsyncData(products);
     } catch (error, stackTrace) {

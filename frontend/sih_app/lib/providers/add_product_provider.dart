@@ -1,13 +1,16 @@
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/utils/product_id_generator.dart';
 import '../models/generated_listing.dart';
 import '../models/product.dart';
 import '../repositories/ai_catalog_repository.dart';
+import '../providers/auth_provider.dart';
 import '../providers/product_provider.dart';
 import '../providers/storage_provider.dart';
+
 
 /// Single product image selected locally.
 ///
@@ -39,7 +42,6 @@ class ProductImage {
 
 class AddProductState {
   final String? productId;
-
   final ProductImage? image;
 
   // Voice stays local for MVP.
@@ -134,7 +136,6 @@ class AddProductState {
     bool? isAutoFilling,
     bool? isPublishing,
     String? errorMessage,
-
     bool clearImage = false,
     bool clearAudioFile = false,
     bool clearAudioDuration = false,
@@ -149,7 +150,9 @@ class AddProductState {
     return AddProductState(
       productId: productId ?? this.productId,
 
-      image: clearImage ? null : image ?? this.image,
+      image: clearImage
+          ? null
+          : image ?? this.image,
 
       audioFile: clearAudioFile
           ? null
@@ -168,41 +171,52 @@ class AddProductState {
       name: name ?? this.name,
       description: description ?? this.description,
       category: category ?? this.category,
+
       craftTechnique:
           craftTechnique ?? this.craftTechnique,
-      material: material ?? this.material,
+
+      material:
+          material ?? this.material,
 
       secondaryMaterials:
           secondaryMaterials ?? this.secondaryMaterials,
 
-      origin: origin ?? this.origin,
+      origin:
+          origin ?? this.origin,
 
-      price: price ?? this.price,
+      price:
+          price ?? this.price,
 
       stockQuantity:
           stockQuantity ?? this.stockQuantity,
 
-      tags: tags ?? this.tags,
+      tags:
+          tags ?? this.tags,
 
-      localDescription: clearLocalDescription
-          ? null
-          : localDescription ?? this.localDescription,
+      localDescription:
+          clearLocalDescription
+              ? null
+              : localDescription ?? this.localDescription,
 
-      transcript: clearTranscript
-          ? null
-          : transcript ?? this.transcript,
+      transcript:
+          clearTranscript
+              ? null
+              : transcript ?? this.transcript,
 
-      translatedInput: clearTranslatedInput
-          ? null
-          : translatedInput ?? this.translatedInput,
+      translatedInput:
+          clearTranslatedInput
+              ? null
+              : translatedInput ?? this.translatedInput,
 
-      aiProvider: clearAiProvider
-          ? null
-          : aiProvider ?? this.aiProvider,
+      aiProvider:
+          clearAiProvider
+              ? null
+              : aiProvider ?? this.aiProvider,
 
-      aiConfidence: clearAiConfidence
-          ? null
-          : aiConfidence ?? this.aiConfidence,
+      aiConfidence:
+          clearAiConfidence
+              ? null
+              : aiConfidence ?? this.aiConfidence,
 
       aiWarnings:
           aiWarnings ?? this.aiWarnings,
@@ -219,9 +233,10 @@ class AddProductState {
       isPublishing:
           isPublishing ?? this.isPublishing,
 
-      errorMessage: clearError
-          ? null
-          : errorMessage ?? this.errorMessage,
+      errorMessage:
+          clearError
+              ? null
+              : errorMessage ?? this.errorMessage,
     );
   }
 }
@@ -785,7 +800,80 @@ class AddProductNotifier
     );
 
     try {
-      // We need the ID before uploading the image because
+      // --------------------------------------------------------
+      // Resolve the account -> artisan relationship.
+      // The app auth uses accounts.id, while products.artisan_id
+      // must reference artisans.id.
+      //
+      // If the artisan row has not been created yet, sync a
+      // minimal artisan profile through the existing backend
+      // profile endpoint, then resolve the real artisan id.
+      // --------------------------------------------------------
+
+      var artisanResponse = await Supabase.instance.client
+          .from('artisans')
+          .select('id')
+          .eq(
+            'account_id',
+            artisanId.trim(),
+          )
+          .maybeSingle();
+
+      if (artisanResponse == null) {
+        final currentUser = ref.read(authProvider).user;
+
+        final craft = currentUser?.craft.trim().isNotEmpty == true
+            ? currentUser!.craft.trim()
+            : state.category.trim();
+
+        final origin = currentUser?.origin.trim().isNotEmpty == true
+            ? currentUser!.origin.trim()
+            : (state.origin.trim().isNotEmpty ? state.origin.trim() : 'India');
+
+        if (craft.isEmpty) {
+          throw Exception(
+            'Please add your craft category before publishing.',
+          );
+        }
+
+        try {
+          await ref.read(authProvider.notifier).updateProfile(
+                name: artisanName.trim(),
+                craft: craft,
+                origin: origin,
+                bio: currentUser?.bio.trim() ?? '',
+                language: currentUser?.language ?? state.selectedLanguage,
+              );
+        } catch (error) {
+          throw Exception(
+            'Artisan profile update failed: $error',
+          );
+        }
+
+        artisanResponse = await Supabase.instance.client
+            .from('artisans')
+            .select('id')
+            .eq(
+              'account_id',
+              artisanId.trim(),
+            )
+            .maybeSingle();
+      }
+
+      if (artisanResponse == null) {
+        throw Exception(
+          'Profile API completed, but no artisan record was found for account ${artisanId.trim()}.',
+        );
+      }
+
+      final realArtisanId =
+          artisanResponse['id'] as String;
+
+      // --------------------------------------------------------
+      // Continue with product creation.
+      // --------------------------------------------------------
+
+            // We need the ID before uploading the image because
       // the storage path contains the product ID.
       ensureProductId();
 
@@ -808,14 +896,17 @@ class AddProductNotifier
         state.material.trim(),
         ...state.secondaryMaterials
             .map((e) => e.trim())
-            .where((e) => e.isNotEmpty),
+            .where(
+              (e) => e.isNotEmpty,
+            ),
       ];
 
       final product = Product(
         id: productId,
 
-        artisanId:
-            artisanId.trim(),
+        // IMPORTANT:
+        // Use artisans.id, NOT accounts.id.
+        artisanId: realArtisanId,
 
         artisanName:
             artisanName.trim(),
@@ -838,7 +929,8 @@ class AddProductNotifier
         imageUrl:
             storagePath,
 
-        audioUrl: null,
+        audioUrl:
+            null,
 
         status:
             'draft',
@@ -848,8 +940,8 @@ class AddProductNotifier
 
         sourceLanguageCode:
             _languageCode(
-              state.selectedLanguage,
-            ),
+          state.selectedLanguage,
+        ),
 
         craftTitle:
             state.name.trim(),
@@ -924,7 +1016,8 @@ class AddProductNotifier
   }
 
   int? _parsePriceRangeMin() {
-    final value = state.suggestedPriceRange;
+    final value =
+        state.suggestedPriceRange;
 
     if (value == null) {
       return null;
@@ -936,11 +1029,14 @@ class AddProductNotifier
 
     return match == null
         ? null
-        : int.tryParse(match.group(1)!);
+        : int.tryParse(
+            match.group(1)!,
+          );
   }
 
   int? _parsePriceRangeMax() {
-    final value = state.suggestedPriceRange;
+    final value =
+        state.suggestedPriceRange;
 
     if (value == null) {
       return null;
@@ -999,8 +1095,3 @@ final addProductProvider =
         AddProductState>(
   AddProductNotifier.new,
 );
-
-final aiCatalogRepositoryProvider =
-    Provider<AiCatalogRepository>((ref) {
-  return AiCatalogRepository();
-});
