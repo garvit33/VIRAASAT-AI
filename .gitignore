@@ -1,4 +1,27 @@
-.venv/
+# Frontend
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/*.tsbuildinfo
+
+# Python
+backend/.venv/
+backend/__pycache__/
+backend/.pytest_cache/
+backend/**/*.pyc
+
+# Environment and editor files
 .env
-harvard.wav
-test.py
+.env.local
+frontend/.env.local
+backend/.env
+.vscode/
+.idea/
+.vercel/
+
+# Operating system
+.DS_Store
+Thumbs.db
+
+# Database migrations and project documentation are source files and must be
+# committed. Never put real credentials in either directory.
