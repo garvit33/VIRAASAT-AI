@@ -1,5 +1,5 @@
 class ApiConfig {
   const ApiConfig._();
 
-  static const String baseUrl = 'https://viraasat-ai-api.vercel.app';
+  static const String baseUrl = 'http://127.0.0.1:8000';
 }

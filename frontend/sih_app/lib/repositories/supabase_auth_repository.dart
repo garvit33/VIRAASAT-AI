@@ -6,10 +6,10 @@ import 'dart:convert';
 
 import '../models/user.dart';
 import 'auth_repository.dart';
+import '../core/network/api_config.dart';
 
 class SupabaseAuthRepository implements AuthRepository {
-  static const String _baseUrl =
-      'https://viraasat-ai-api.vercel.app';
+  static const String _baseUrl = ApiConfig.baseUrl;
 
   static const String _tokenKey = 'app_session_token';
 
